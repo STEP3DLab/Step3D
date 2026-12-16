@@ -13,7 +13,30 @@ const ring=(r,c,w=.5,x=0,y=0)=>`<circle r="${r}" cx="${x}" cy="${y}" fill="none"
 const rect=(x,y,w,h,c,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" rx="${r}"/>`;
 const array=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 const orb=(x,y,r)=>`M${x-r} ${y}a${r} ${r} 0 1 1 ${r*2} 0a${r} ${r} 0 1 1 ${-r*2} 0Z`;
-const logo=(c='#4C4BFF',w=24,x=0,y=0,full=false)=>group(`translate(${x} ${y}) scale(${w/(full?1365:550.64)}) translate(${full?-1000:-592.852} -500)`,path(A.brand+(full?A.wordmark:''),c,'fill-rule="evenodd"'));
+// The compact Cyrillic lockup follows the business-card sample. The five-node symbol is the college PDF outline.
+const labelRu='КОЛЛЕДЖ', nameRu='МЕДСИ';
+const wordRU=[
+ 'M0 100V0H44L75 67L106 0H150V100H121V33L90 100H60L29 33V100Z',
+ 'M162 0H260V23H191V38H253V60H191V77H261V100H162Z',
+ 'M267 77H278Q290 57 290 20V0H387V77H400V122H373V100H294V122H267ZM309 77H358V23H319Q318 57 309 77Z',
+ 'M530 64Q524 103 468 103Q405 103 405 50Q405 -3 468 -3Q524 -3 530 36H497Q493 21 468 21Q437 21 437 50Q437 79 468 79Q493 79 497 64Z',
+ 'M540 0H570V64L627 0H659V100H629V36L572 100H540Z'
+].join('');
+function logo(c='#4C4BFF',w=24,x=0,y=0,full=false){
+ const id=uid(),color=c==='brand',wide=full?1365:550.64;
+ const linear=(suffix,axes,html)=>'<linearGradient gradientUnits="userSpaceOnUse" id="'+id+suffix+'" '+axes+'>'+html+'</linearGradient>';
+ const fill=(a,k)=>'<stop offset="'+a+'" stop-color="'+k+'"/>';
+ const ramp=fill(0,'#8FEFEA')+fill(.107,'#5FD4D1')+fill(.211,'#35BBBC')+fill(.32,'#15ABAD')+fill(.421354,'#08A6A6')+fill(1,'#7A80FB');
+ const cardRamp=fill(0,'#9DDDD9')+fill(.22,'#50BCBD')+fill(.48,'#229C9E')+fill(1,'#797CA9');
+ const defs=color?'<defs>'+linear('m',full?'x1="310" y1="560" x2="910" y2="345"':'x1="636.9287" y1="633.5077" x2="505.7608" y2="352.2172"',full?cardRamp.slice(0,cardRamp.lastIndexOf('<stop'))+fill(1,'#139D9F'):ramp)+linear('n','x1="0" y1="0" x2="659" y2="0"',fill(0,'#209E9F')+fill(.4,'#418F9E')+fill(1,'#797CAE'))+'</defs>':'';
+ let mark=path(A.brand,color?url(id+'m'):c,'fill-rule="evenodd"');
+ if(full){
+  let top='',dx=0;
+  for(let key of labelRu){let [a,d]=GL[key];top+=group('translate('+(dx+a/2)+' 0)',path(d,color?'#338F99':c,'stroke="'+(color?'#338F99':c)+'" stroke-width="5"'));dx+=a+18}
+  mark+=group('translate(928 410) scale(.68 .596)',top)+group('translate(928 466) scale(1.144 1.163)',path(wordRU,color?url(id+'n'):c,'fill-rule="evenodd"'));
+ }
+ return defs+group('translate('+x+' '+y+') scale('+(w/wide)+') translate('+(full?-1000:-592.852)+' -500)',mark,'aria-label="'+(full?labelRu+' '+nameRu:'Знак МЕДСИ')+'" data-mark="medsi"')
+}
 const svg=(s,box,label='',attr='')=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" role="img" aria-label="${esc(label)}" ${attr}>${s}</svg>`;
 function lettering(raw,isTop,c,ratio=100,open=false){
  let str=raw.trim().toUpperCase(),words=Array.from(str).map(k=>GL[k]||[48,'']);
