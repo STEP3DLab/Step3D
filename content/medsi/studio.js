@@ -1,11 +1,11 @@
 'use strict';
 const STORE='medsi.winter.27.v3';
-const pages={'palette':'Палитры','studio':'Конструктор','cost':'Смета','supplies':'Материалы','pack':'Упаковка','heart':'Сквиш','saved':'Сравнение'};
+const pages={'palette':'Палитры','studio':'Конструктор','cost':'Смета','case':'Обоснование','supplies':'Материалы','pack':'Упаковка','heart':'Сквиш','saved':'Сравнение'};
 let state=defaults(),pins=[],undo=[],redo=[],slot=0,view=0,palView=0,libraryType=-1,matsMode=0,sortMode=0,heartCompare=false,refIndex=0,focusMode='',stockFilter=false,activeFilter='all',isLocal=true;
 let page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';
 function safeColor(x,fall){return typeof x==='string'&&/^#[\da-f]{6}$/i.test(x)?x.toUpperCase():fall}
 function safeLetters(x){return String(x).toUpperCase().replaceAll('MEDSI','МЕДСИ').replaceAll('МЕDСИ','МЕДСИ').split('').filter(c=>c===' '||Object.hasOwn(GL,c)).join('').slice(0,12)}
-const fields={
+const fields={target:[0,90,1],targetSq:[0,90,1],
  q:[1,5000],qs:[1,5000],price:[0,100000],ps:[0,100000],wage:[0,20000],people:[1,50],hours:[1,16,.5],lasers:[1,20],printers:[1,50],fdms:[1,50],util:[20,100],loss:[0,60,.5],reserve:[0,100,.5],extra:[0,1e7],extras:[0,1e7],copies:[1,120],laserm:[.5,180,.1],platetime:[10,1200],epoxyCycle:[12,120],hand:[0,240,.1],hands:[0,240,.1],resinD:[.5,2,.01],epoxyD:[.5,2,.01],tinD:[.5,2,.01],sqD:[.5,2,.01],tinMl:[5,500,.1],frame:[2,500,.1],sqmold:[10,750],ribbon:[10,80],cav:[1,100],cycle:[40,600],ml:[0,250,.01]
 };
 function cleanNum(x,limits){let [a,b,k=1]=limits;return +clamp(Math.round((Number(x)||0)/k)*k,a,b).toFixed(5)}
@@ -20,7 +20,7 @@ function cleanProject(x){
   if(typeof v==='object'&&a&&typeof a==='object')for(const [key,n] of Object.entries(a).slice(0,500))if(validKey(key)&&(typeof n==='number'||typeof n==='boolean'))s.cfg[k][key]=k==='marked'?!!n:clamp(+n,0,1e8)
  }
  const d=x.d,n=cleanNum(d.series,[0,series.length-1]);s.d=makeSet(n);
- s.d.pal=cleanNum(d.pal,[-1,palettes.length-1]);s.d.stand=!!d.stand;s.d.pack=cleanNum(d.pack,[0,2]);
+ s.d.pal=cleanNum(d.pal,[-1,palettes.length-1]);s.d.stand=!!d.stand;s.d.pack=cleanNum(d.pack,[0,packs.length-1]);s.d.colorBox=d.colorBox==='mono'?'mono':'brand';
  for(let k of ['sleeve','tray'])s.d[k]=safeColor(d[k],s.d[k]);
  s.d.items=d.items.map(u=>{
   const j=cleanNum(u.id,[0,series.length*3-1]),v=item(j/3|0,j%3);
@@ -28,12 +28,26 @@ function cleanProject(x){
   for(let k of ['base','ink','ribbon'])v[k]=safeColor(u[k],'#4C4BFF');
   for(let k of ['cut','glass','logo'])v[k]=!!u[k];
   for(let k of ['top','bottom'])v[k]=safeLetters(u[k]||'');
+  v.logoMode=['brand','white','mono','blue'].includes(u.logoMode)?u.logoMode:v.logoMode;
+  v.decor=['plain','print','laser'].includes(u.decor)?u.decor:'print';
   v.ml=cleanNum(u.ml,fields.ml);v.typeScale=cleanNum(u.typeScale,[70,108]);v.size=cleanNum(u.size,[50,121]);return v
  });
  s.s={color:safeColor(x.s.color,s.s.color),size:cleanNum(x.s.size,[0,2]),mix:x.s.mix==='eco'?'eco':'sq',mold:x.s.mold==='lcd'?'lcd':'fdm',cav:cleanNum(x.s.cav,fields.cav),cycle:cleanNum(x.s.cycle,fields.cycle),ml:cleanNum(x.s.ml,fields.ml)};
  s.s.cycle=Math.max(s.s.cycle,s.s.mix==='sq'?60:240);return s
 }
 try{let obj=JSON.parse(localStorage.getItem(STORE));if(obj){state=cleanProject(obj.state);pins=obj.pins.slice(0,24).map(p=>({name:String(p.name).slice(0,60),heart:!!p.heart,value:cleanProject(p.value)}))}}catch(e){isLocal=false}
+const startURL=new URL(location.href);
+if(page==='case'){
+ let id=startURL.searchParams.get('example'),lot=startURL.searchParams.get('lot');
+ if(['birch','white','hybrid','cast','mine'].includes(id)||id!==null&&/^([0-9]|1[0-9]|2[01])$/.test(id))caseKey=id;
+ if(lot&&/^\d{1,4}$/.test(lot))caseQty=clamp(+lot,1,5000)
+}
+const requested=Number(startURL.searchParams.get('series'));
+if(requested>=1&&requested<=series.length&&Number.isInteger(requested)){
+ let before=copy(state);state.d=makeSet(requested-1);state.cfg.over={};undo.push(before);
+ startURL.searchParams.delete('series');
+ try{history.replaceState({},'',startURL.href)}catch(e){}
+}
 function persist(){
  try{localStorage.setItem(STORE,JSON.stringify({state,pins}));isLocal=true}catch(e){isLocal=false}
  $('status').textContent=isLocal?'Автосохранение в этом браузере':'Сохраните проект в JSON до закрытия вкладки'
@@ -43,6 +57,8 @@ function forget(sq=false){state.cfg[sq?'overs':'over']={}}
 function change(fn,clear='',patch=false){remember();fn();if(clear)forget(clear==='sq');persist();draw(patch)}
 function toast(m){clearTimeout(toast.t);$('toast').textContent=m;$('toast').classList.add('on');toast.t=setTimeout(()=>$('toast').classList.remove('on'),2900)}
 const glyph={
+ minus:'M5 12H19',cube:'M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22',
+ closeup:'M10 4A6 6 0 1 0 10 16A6 6 0 1 0 10 4M15 15L21 21M10 7V13M7 10H13',
  save:'M12 20 3.5 11A5.5 5.5 0 0 1 12 4a5.5 5.5 0 0 1 8.5 7Z',
  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',close:'M5 5l14 14M5 19 19 5',
  undo:'M9 4 3 10l6 6M4 10h10q7 0 7 10',redo:'m15 4 6 6-6 6M20 10H10q-7 0-7 10',
@@ -72,13 +88,14 @@ const info=(t,kind='info')=>t?`<div class="${kind}">${t}</div>`:'';
 const photo=(path,alt,cls='')=>`<img class="${cls}" loading="lazy" src="img/${path}.webp" alt="${esc(alt)}">`;
 const dateStr=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
 function navigate(p,reset=true){
- if(!pages[p])return;
+ if(!Object.hasOwn(pages,p))return;
+ if(p==='case'&&page!=='case'){caseQty=0;caseKey='mine'}
  if(page!==p){try{history.pushState({},'','#'+p)}catch(e){location.hash=p}}
  page=p;view=0;draw();if(reset)window.scrollTo(0,0)
 }
 window.addEventListener('popstate',()=>{page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';draw();window.scrollTo(0,0)});
 function header(){
- $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).slice(0,6).map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!undo.length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!redo.length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
+ $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).filter(p=>p!=="saved").map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!undo.length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!redo.length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
  let active=document.querySelector('nav button.on');if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.clientWidth/2)
 }
 function dialog(title,contents,narrow=false){
@@ -88,20 +105,20 @@ function dialog(title,contents,narrow=false){
 }
 const close=()=>$('pop').close();
 function collection(){
- let d=state.d,ids=[0,1,2,3,4,5];if(d.series>5)ids[5]=d.series;
- return `<div class="strip noPrint">${ids.map(n=>tab('series',photo(series[n].img,series[n].title)+series[n].title,n,!isMix(d)&&d.series===n,'thumb')).join('')}${btn('collection','Все 12','','allSeries','grid')}</div>`
+ let d=state.d,ids=[7,0,13,17,12,16];if(!ids.includes(d.series))ids[5]=d.series;
+ return `<div class="strip noPrint">${ids.map(n=>tab('series',photo(series[n].img,series[n].title)+series[n].title,n,!isMix(d)&&d.series===n,'thumb')).join('')}${btn('collection','Все '+series.length,'','allSeries','grid')}</div>`
 }
 function gallery(){
- dialog('Все серии',`<div class="toolsRow"><p class="small">Выбор загрузит материалы и цвета серии. Текущую сборку можно вернуть стрелкой назад.</p></div><div class="gallery">${series.map(({title,img,i})=>tab('series',photo(img,title)+`<div><strong>${pad(i+1)} · ${title}</strong><small>${[...new Set(makeSet(i).items.map(t=>materials[t.mat][0]))].join(' / ')}</small></div>`,i,state.d.series===i&&!isMix(state.d),'previewCard')).join('')}</div>`)
+ dialog('Коллекция · '+series.length+' серии',`<div class="toolsRow"><p class="small">Нажмите на образец, чтобы открыть его в конструкторе. Цены указаны за комплект при тираже ${state.cfg.q} шт.</p></div><div class="gallery">${[...series.slice(12),...series.slice(0,12)].map(({title,img,i})=>tab('series',photo(img,title)+`<div><strong>${pad(i+1)} · ${title}</strong><small>${[...new Set(makeSet(i).items.map(t=>materials[t.mat][0]))].join(' / ')}</small>${seriesQuote(i)}</div>`,i,state.d.series===i&&!isMix(state.d),'previewCard')).join('')}</div>`)
 }
 function library(){
- dialog('Выбор игрушки',`<div class="toolsRow"><div class="pills">${['Все 36','Козы','Сердца','Медальоны'].map((l,i)=>tab('libraryType',l,i-1,libraryType===i-1)).join('')}</div>${chk('keep','Сохранить мои цвета',window.keepColors||false,'ui')}</div><div class="grid5">${series.flatMap(({i,title})=>makeSet(i).items.filter(t=>libraryType<0||t.id%3===libraryType).map(t=>tab('piece',`<div class="obj" style="background:${makeSet(i).tray}">${mini(t,false)}</div><div><b>${roles[t.id%3]}</b><small>${pad(i+1)} · ${title}</small></div>`,t.id,state.d.items[slot].id===t.id,'piece'))).join('')}</div>`)
+ dialog('Выбор игрушки',`<div class="toolsRow"><div class="pills">${['Все '+series.length*3,'Козы','Сердца','Медальоны'].map((l,i)=>tab('libraryType',l,i-1,libraryType===i-1)).join('')}</div>${chk('keep','Сохранить мои цвета',window.keepColors||false,'ui')}</div><div class="grid5">${series.flatMap(({i,title})=>makeSet(i).items.filter(t=>libraryType<0||t.id%3===libraryType).map(t=>tab('piece',`<div class="obj" style="background:${makeSet(i).tray}">${mini(t,false)}</div><div><b>${roles[t.id%3]}</b><small>${pad(i+1)} · ${title}</small></div>`,t.id,state.d.items[slot].id===t.id,'piece'))).join('')}</div>`)
 }
 function paletteSection(){
  let d=state.d,sets=palettes.filter(p=>palView===0?p.i<6:palView===1?p.i===5||p.name.startsWith('МЕДСИ'):true);
- return `<section class="noPrint" id="palettes">${sub('Цветовые сочетания',`<div class="pills">${['Основные','Колледж МЕДСИ','Все 20'].map((l,i)=>tab('palView',l,i,palView===i)).join('')}</div>`)}
+ return `<section class="noPrint" id="palettes">${sub('Цветовые сочетания',`<div class="pills">${['Основные','Колледж МЕДСИ','Все '+palettes.length].map((l,i)=>tab('palView',l,i,palView===i)).join('')}</div>`)}
  <div class="paletteGrid">${sets.map(p=>tab('palette',`<div>${p.p.map(c=>`<i style="--c:${c}"></i>`).join('')}</div>${p.name}`,p.i,d.pal===p.i,'palette')).join('')}</div>
- <div class="card band space"><div class="brandGuide"><i class="sw" style="--c:#4C4BFF"></i><span><b>Синий колледжа</b> · RGB 76 75 255</span>${btn('copyhex','#4C4BFF','4C4BFF','link','copy')}</div><span class="small">Печать &nbsp; C84 &nbsp; M70 &nbsp; Y0 &nbsp; K0</span>${btn('brand','Палитра бренда','','link','arrow')}</div></section>`
+ <div class="card band space"><div class="brandGuide"><i class="sw" style="--c:linear-gradient(120deg,#8FEFEA,#08A6A6,#7A80FB,#4C4BFF)"></i><span><b>Палитра колледжа</b></span>${btn('copyhex','#4C4BFF','4C4BFF','link','copy')}</div><span class="small">Печать &nbsp; C84 &nbsp; M70 &nbsp; Y0 &nbsp; K0</span>${btn('brand','Палитра бренда','','link','arrow')}</div></section>`
 }
 function shade(label,k,v,scope='all'){
  let att=`data-field="${k}" data-scope="${scope}"`;
@@ -119,43 +136,65 @@ function issues(d){
  if(d.items.some(t=>t.id%3===2&&(t.top.trim().length>9||t.bottom.trim().length>9)))a.push('Для длинной надписи нужен тест читаемости в натуральную величину.');
  let weak=d.items.flatMap((t,i)=>{let col=t.glass?mix(t.base,d.tray,.26):t.base;return (t.logo||t.id%3===2)&&contrast(col,t.ink)<1.85&&(t.mat==='ply'||t.mat==='pmma'||t.ink!==t.base)?[i+1]:[]});
  if(weak.length)a.push('Малый контраст знака или текста на позиции '+weak.join(', ')+'.');
+ if(d.items.some(t=>t.logo&&t.logoMode==='white'&&lum(t.base)>.76))a.push('Белый знак плохо виден на светлой основе. Выберите градиент или синий.');
  if(d.pack===1&&d.items[2].id%3!==2)a.push('В окно попадёт третья игрушка. Для медальона переставьте его вправо.');
  if(d.items.some(t=>t.cut))a.push('Ажурная надпись требует теста перемычек на лазере.');
  return a.join(' ')
 }
 function stage(d,editor=false){
- return `<div class="stage"><div class="top"><strong>${titleOf(d)}</strong><div class="inline noPrint"><div class="seg">${['Набор','Коробка'].map((v,i)=>tab('view',v,i,view===i,'')).join('')}</div>${ib('zoom','Увеличить эскиз')}</div></div>
+ return `<div class="stage mainObject"><div class="top"><strong>${titleOf(d)}</strong><div class="inline noPrint"><div class="seg">${['Набор','Коробка'].map((v,i)=>tab('view',v,i,view===i,'')).join('')}</div>${ib('zoom','Увеличить эскиз')}</div></div>
  <div class="art" id="board">${board(d,{touch:view===0,selected:editor&&view===0?slot:-1,closed:view===1})}</div>
- <div class="btm"><span id="caption">${view===1?packs[d.pack][0]:d.pal<0?'Своя палитра':palettes[d.pal].name}</span>${isMix(d)?nav('pack','Упаковка','link','arrow'):btn('reference','Референс',d.series,'link','zoom')}</div></div>`
+ <div class="btm"><span id="caption">${view===1?packs[d.pack][0]:d.pal<0?'Своя палитра':palettes[d.pal].name}</span>${ib('pin','В избранное','','save')}</div></div>`
 }
 function quickPanel(){
  let d=state.d,t=d.items[0],many=['base','ink','ribbon'].some(k=>d.items.some(v=>v[k]!==t[k]));
- return `<aside class="panel card"><div class="between"><h2>Цвета набора</h2>${btn('reset','Сбросить','','link')}</div>${shades(t,true,'all')}<div id="issue" class="warn">${issues(d)}</div>
+ return `<aside class="panel card"><div class="between"><h2>Цвета набора</h2>${ib('reset','Сбросить цвета','','reload')}</div>${shades(t,true,'all')}<div id="issue" class="warn">${issues(d)}</div>
  <p class="small">${many?'Здесь показаны цвета первой игрушки. ':''}Изменения применяются ко всей тройке. Нажмите на игрушку, чтобы настроить её отдельно.</p>
- <div class="end stack"><div class="buttons">${btn('pin','Закрепить','','btn primary','save')}${btn('svg','Скачать SVG','','btn','download')}</div>${nav('studio','Настроить по отдельности','link','arrow')}</div></aside>`
+ <div class="end stack"><div class="buttons">${btn('pin','В избранное','','btn','save')}${btn('svg','SVG','','btn','download')}</div>${nav('studio','Настроить по отдельности','link','arrow')}</div></aside>`
+}
+function groupSettings(d){
+ return `${shade('Вкладыш','tray',d.tray,'d')}<div class="between mt">${btn('spreadMat','Материал на все','','link')}${ib('tones','Цвета материала','','reload')}${ib('spread','Скопировать цвета','','copy')}</div>`
 }
 function editorPanel(){
- let d=state.d,t=d.items[slot],n=t.id/3|0,r=t.id%3,cut=t.cut&&n===0&&r===2;
+ let d=state.d,t=d.items[slot],n=t.id/3|0,r=t.id%3,cut=cutLetters(t);
  return `<aside class="panel card"><div class="switches">${d.items.map((u,i)=>tab('slot',(i+1)+' · '+(u.id%3===2?'Знак':roles[u.id%3]),i,i===slot,'')).join('')}</div>
- <div class="between"><div><span class="tiny">${series[n].title} · ${dims(t).join(' × ')} мм</span><h2>${roles[r]}</h2></div>${btn('library','Заменить','','btn soft','grid')}</div>
+ <div class="between"><div><span class="tiny">${series[n].title} · ${dims(t).join(' × ')} мм</span><h2>${roles[r]}</h2></div>${ib('library','Заменить игрушку','','grid')}</div>
  <label class="field">Материал этой игрушки<select data-field="mat" data-scope="toy">${Object.entries(materials).map(([k,m])=>`<option value="${k}" ${t.mat===k?'selected':''}>${m[0]} · ${m[1]}</option>`).join('')}</select></label>
  ${t.mat!=='ply'?chk('glass','Прозрачная основа',t.glass,'toy'):''}
- ${shades(t,false,'toy')}${d.items.every(isArch)?chk('stand','Добавить подставку',d.stand,'d'):''}<div class="between">${btn('tones','Цвета материала','','link')}${btn('spread','Как у этой игрушки','','link','copy')}</div>
- <details ${t.logo||r===2?'open':''}><summary>Знак и надпись</summary><div class="mt">${chk('logo','Знак МЕДСИ',t.logo,'toy')}${t.logo?range('size','Размер знака',t.size,50,121):''}
+ ${shades(t,false,'toy')}${d.items.every(isArch)?chk('stand','Подставка',d.stand,'d'):''}
+ ${[5,7,9,10,12,16,17,18,19].includes(n)?`<label class="field">Отделка<select data-field="decor" data-scope="toy">${[['print','По образцу'],['laser','Один цвет · гравировка'],['plain',r===2?'Только надпись и знак':'Без рисунка']].map(([v,l])=>`<option value="${v}" ${v===t.decor?'selected':''}>${l}</option>`).join('')}</select></label>`:''}
+ <div class="markLine">${chk('logo','Знак МЕДСИ',t.logo,'toy')}${t.logo?svg(logo(paintLogo(t),25,0,0),'-16 -10 32 20','МЕДСИ'):''}</div>
+ ${t.logo?`<div class="pills markChoices">${['Градиент','Синий','Белый','В тон'].map((l,i)=>tab('markMode',l,i,t.logoMode===['brand','blue','white','mono'][i])).join('')}</div>${range('size','Размер знака',t.size,50,121)}`:''}
+ <details data-fold="types${r}" ${r===2?'open':''}><summary>${r===2?'Надпись':'Общие настройки'}</summary><div class="mt">
+ ${r!==2?groupSettings(d):''}
  ${r===2?`<div class="fields mt">${['top','bottom'].map((k,i)=>`<label class="field">${i?'Снизу':'Сверху'}<input data-field="${k}" data-scope="toy" value="${esc(t[k])}" maxlength="12" spellcheck="false"></label>`).join('')}</div>${cut?'':range('typeScale','Размер букв',t.typeScale,70,108)}
- <div class="between mt">${btn('textreset','Вернуть надпись','','link')}${n===0?chk('cut','Ажур',cut,'toy'):''}</div><p class="tiny mt">До 12 знаков. Длинные слова автоматически уменьшаются.${cut?' Для ажура надпись фиксирована.':''}</p>`:''}</div></details>
+ <div class="between mt">${btn('textreset','Вернуть надпись','','link')}${[0,13,19].includes(n)?chk('cut','Ажур',cut,'toy'):''}</div><p class="tiny mt">До 12 знаков. Длинные слова автоматически уменьшаются.${cut?' Для ажура надпись фиксирована.':''}</p>`:''}</div></details>
+ ${r===2?`<details data-fold="shared"><summary>Общие настройки</summary>${groupSettings(d)}</details>`:''}
  <div id="issue" class="warn">${issues(d)}</div>
- <div class="between"><div class="row">${ib('swap','Сдвинуть влево',-1,'left',slot===0)}${ib('swap','Сдвинуть вправо',1,'right',slot===2)}</div>${btn('resetone','Вернуть игрушку','','link','reload')}</div>
- <div class="buttons">${btn('pin','Закрепить','','btn primary','save')}${btn('svg','Скачать SVG','','btn','download')}</div>
+ <div class="between"><div class="row">${ib('swap','Сдвинуть влево',-1,'left',slot===0)}${ib('swap','Сдвинуть вправо',1,'right',slot===2)}</div>${ib('resetone','Вернуть игрушку','','reload')}</div>
+ <div class="buttons">${btn('pin','В избранное','','btn','save')}${btn('svg','SVG','','btn','download')}</div>
  </aside>`
 }
-function miniPrice(){let {e,max}=findings(state);return `<div class="quickBar"><div class="rating"><b>${rub(e.unit)}</b><small>за набор при ${num(e.q)} шт.<br>с учётом упаковки</small></div>${nav('cost','Рассчитать тираж','btn','arrow')}</div>`}
+function seriesQuote(i){
+ const e=estimate({...state,d:makeSet(i)},false,0,true);
+ return `<small class="quote">Себестоимость ${rub(e.unit)}<br>Рекомендуемая ${rub(e.recommended)}</small>`
+}
+function miniPrice(){
+ const e=estimate(state);
+ return `<div class="priceLine"><div><small>Себестоимость</small><b>${rub(e.unit)}</b></div><div><small>Рекомендуемая</small><b>${rub(e.recommended)}</b></div><div><small>Ваша цена</small><b class="${colorsign(e.profit)}">${rub(e.price)}</b></div>${nav('cost','Смета · '+num(e.q)+' шт.','link','arrow')}</div>`
+}
+function samplePanel(d,ed){
+ let i=d.items[slot].id/3|0,choice=series[i],t=d.items[slot];
+ if(view&&d.pack>=3)return `<aside class="sample noPrint"><div class="samplePic figure">${lidFile(d)}</div><div class="sourceNote"><div class="kicker">Макет для печати</div><b>Белая коробка 200 × 100 × 30 мм</b><p class="small">${d.pack===3?'Печать не включена. Знак можно нанести отдельно.':packs[d.pack][1]}</p></div><div class="sourceTools">${nav('pack','Упаковка','pill','arrow')}</div></aside>`;
+ let text=view?'Обечайка на коробку':choice.title;
+ return `<aside class="sample noPrint"><button class="samplePic" ${act('reference',view?-1:i)} aria-label="Увеличить исходный референс">${photo(view?'wrap':choice.img,text)}${icon('closeup')}</button><div class="sourceNote"><div class="kicker">Референс</div><b>${text}</b><p class="small">${view?packs[d.pack][1]:ed?techNote(t):choice.note}</p></div><div class="sourceTools">${view?nav('pack','Упаковка','pill','arrow'):btn('fast3d','3D · '+roles[t.id%3],slot,'pill','cube')}</div></aside>`
+}
 function stylePage(ed){
  let d=state.d;
- return intro(ed?'Соберите свою тройку':'Палитра коллекции',ed?'Выберите позицию в коробке и замените игрушку или измените её отделку.':'Выберите серию и примерьте к ней готовые сочетания или свои оттенки.',ed?btn('models','Скачать модели','','btn primary','download')+btn('library','Все 36 игрушек','','btn','grid'):btn('models','Модели','','btn','download')+nav('studio','Конструктор','btn primary','edit'))+
- collection()+`<section class="quick ${ed?'editor':''}">${ed?`<div class="stick">${stage(d,ed)}<div id="quickPrice">${miniPrice()}</div><div class="quickBar">${shade('Вкладыш','tray',d.tray,'d')}${btn('spreadMat','Один материал на все','','link')}</div></div>`:stage(d)}${ed?editorPanel():quickPanel()}</section>
- ${ed?`<div class="card band space noPrint mobileExtra"><div>${shade('Вкладыш','tray',d.tray,'d')}</div>${btn('spreadMat','Один материал на все','','btn')}${nav('cost','Смета тиража','btn primary','arrow')}</div>`:''}
- ${paletteSection()}<section class="card band space"><div>${isMix(d)?'<h3>Индивидуальный комплект</h3>':`<h3>${titleOf(d)}</h3>`}<p>${isMix(d)?d.items.map(t=>roles[t.id%3]+' · '+series[t.id/3|0].title).join(' / '):series[d.series].note}</p>${!ed?miniPrice():''}</div><div>${info('Макет показывает форму и сочетание цветов. Прозрачность, оттенок древесины и высоту рельефа проверяйте на физическом образце. SVG служит эскизом.')}</div></section>
+ return intro(ed?'Соберите свою тройку':'Палитра коллекции',ed?'Выберите позицию в коробке и замените игрушку или измените её отделку.':'Выберите серию и примерьте к ней готовые сочетания или свои оттенки.',ed?btn('models','Скачать модели','','btn primary','download')+btn('library','Библиотека','','btn','grid'):btn('models','Модели','','btn','download')+nav('studio','Конструктор','btn primary','edit'))+
+ collection()+`<section class="quick ${ed?'editor':''}"><div class="stick"><div class="bench">${stage(d,ed)}${samplePanel(d,ed)}</div><div id="quickPrice">${miniPrice()}</div></div>${ed?editorPanel():quickPanel()}</section>
+
+ ${paletteSection()}<section class="card band space"><div>${isMix(d)?'<h3>Индивидуальный комплект</h3>':`<h3>${titleOf(d)}</h3>`}<p>${isMix(d)?d.items.map(t=>roles[t.id%3]+' · '+series[t.id/3|0].title).join(' / '):series[d.series].note}</p></div><div>${info('Макет показывает форму и сочетание цветов. Прозрачность, оттенок древесины и высоту рельефа проверяйте на физическом образце. SVG служит эскизом.')}</div></section>
  ${pins.length?sub('Недавние варианты',nav('saved','К сравнению','link','arrow'))+pinList(2):''}`
 }
 
@@ -167,12 +206,14 @@ function qtybar(sq){
 const colorsign=v=>v>=0?'positive':'negative';
 function money(f,sq){
  let {e,p,max,start}=f;
- return `<div class="grid4 space">${metric(sq?'За сердце':'За комплект',rub(e.unit),'Продажа '+rub(e.price),'main')}${metric('Остаток с тиража',rub(e.profit),num(e.price?e.profit/e.revenue*100:0,1)+'% до налогов',colorsign(e.profit))}
+ return `<div class="card priceCalc space"><div>${dataField(sq?'ps':'price','Ваша цена, ₽')}</div><div>${dataField(sq?'targetSq':'target','Целевая маржа, %')}</div><div class="reco"><small>Рекомендуемая цена</small><b>${rub(e.recommended)}</b></div>${btn('acceptPrice','Применить',+sq,'btn soft','check')}</div>
+ <details class="priceInfo"><summary>Как посчитана цена</summary><p>Себестоимость / (1 − маржа / 100), с округлением вверх до 10 ₽. Целевая маржа по умолчанию 35%. Это расчёт по затратам до налогов. Доставку, комиссии и другие расходы добавьте в «Прочие на тираж». Нажмите «Применить», чтобы изменить свою цену.</p></details>
+ <div class="grid4 space">${metric('Себестоимость',rub(e.unit),'Весь тираж '+rub(e.cost),'main')}${metric('Остаток с тиража',rub(e.profit),e.price?num(e.margin,1)+'% до налогов':'Цена не задана',colorsign(e.profit))}
  ${metric('Закупка сейчас',rub(e.buy),'Целыми фасовками')}${metric('За рабочий период',num(max)+' шт.',p.ok?'Готовность '+dateStr(p.by):'Не хватает смен · '+p.missing,p.ok?'positive':'negative')}</div>
- <div class="mt">${info(`${start?'Первая партия, покрывающая расчётные затраты, — <b>'+start+' шт.</b>':'При этих параметрах за доступное время окупаемой партии нет.'} Если купить всё с учётом запасов, после расходов останется <b>${rub(e.cash)}</b>. Остатки материалов сохраняются для следующей партии.`,e.cash<0||!start?'warn':'info')}</div>`
+ <div class="mt">${info(`${start?'Первый тираж, покрывающий затраты по расходу, — <b>'+start+' шт.</b>':'При этих параметрах за доступное время окупаемой партии нет.'} Если купить всё с учётом запасов, после расходов останется <b>${rub(e.cash)}</b>. Остатки материалов сохраняются для следующей партии.`,e.cash<0||!start?'warn':'info')}</div>`
 }
 function breakdown(e){
- return `<div class="card pad"><h3>Расходы на тираж</h3><div class="mt">${line('Сырьё с упаковкой',rub(e.raw))}${line('Подготовка · '+num(e.design/60,1)+' ч',rub(e.one))}${line('Работа · '+num(e.hand,1)+' мин/шт.',rub(e.labor))}${line('Оборудование',rub(e.machine))}${line('Резерв затрат',rub(e.buffer))}${line('Прочие расходы',rub(e.addCost))}${line('Всего',rub(e.cost))}${line('Выручка',rub(e.revenue))}</div><p class="tiny mt">В работу идут ${e.qty} заготовок на ${e.q} продаж. Брак заложен в запуске, отдельный резерв покрывает прочие расходы. Остатки считаются до налогов, доставки, комиссий и постоянных расходов. Их можно внести в поле «Прочие».</p></div>`
+ return `<div class="card pad"><h3>Расходы на тираж</h3><div class="mt">${line('Выручка по вашей цене',rub(e.revenue))}${line('Сырьё с упаковкой',rub(e.raw))}${line('Подготовка · '+num(e.design/60,1)+' ч',rub(e.one))}${line('Работа · '+num(e.hand,1)+' мин/шт.',rub(e.labor))}${line('Оборудование',rub(e.machine))}${line('Резерв затрат',rub(e.buffer))}${line('Прочие расходы',rub(e.addCost))}${line('Всего',rub(e.cost))}${line('Выручка',rub(e.revenue))}</div><p class="tiny mt">В работу идут ${e.qty} заготовок на ${e.q} продаж. Брак заложен в запуске, отдельный резерв покрывает прочие расходы. Остатки считаются до налогов, доставки, комиссий и постоянных расходов. Их можно внести в поле «Прочие».</p></div>`
 }
 function params(sq){
  let c=state.cfg;
@@ -180,7 +221,7 @@ function params(sq){
  let mat=sq?[['sqD','SQUISH, г/мл'],['sqmold','Пластик формы, г/гнездо'],['hands','Труд, мин/шт. · 0 = авто']]:
  [['laserm','Лазер, мин/тройку¹'],['platetime','LCD, мин/платформу'],['hand','Все работы, мин/набор · 0 = авто'],['ribbon','Лента, см/игрушку'],['copies','Молды на каждый мотив'],['epoxyCycle','Цикл эпоксидки, ч'],['tinMl','Силикон на молд, мл'],['frame','Опалубка, г/молд'],['resinD','Фотополимер, г/мл'],['epoxyD','Эпоксидка, г/мл'],['tinD','Силикон форм, г/мл']];
  return `<details class="card space noPrint" data-fold="settings"><summary>Параметры расчёта и график работы</summary><div class="pad stack">
- <div class="fields x4">${map([[sq?'ps':'price','Цена продажи, ₽'],['wage','Труд, ₽/ч'],['loss','Брак, %'],['reserve','Резерв, %'],[sq?'extras':'extra','Прочие на тираж, ₽'],['people','Мастера, чел.'],['hours','Часов в смене'],['util','Загрузка смены, %'],['lasers','Лазерные станки'],['printers','LCD-принтеры'],['fdms','FDM-принтеры']])}
+ <div class="fields x4">${map([['wage','Труд, ₽/ч'],['loss','Брак, %'],['reserve','Резерв, %'],[sq?'extras':'extra','Прочие на тираж, ₽'],['people','Мастера, чел.'],['hours','Часов в смене'],['util','Загрузка смены, %'],['lasers','Лазерные станки'],['printers','LCD-принтеры'],['fdms','FDM-принтеры']])}
  ${['ready','deadline'].map((k,i)=>`<label class="field">${i?'Последняя смена':'Материал готов к работе'}<input type="date" data-field="${k}" data-scope="cfg" value="${c[k]}" min="2026-01-01" max="2029-12-31"></label>`).join('')}</div>
  ${chk('weekends','Считать субботу и воскресенье рабочими',c.weekends)}<p class="small">Общие ставки, оборудование и даты действуют для обеих страниц. К 25 декабря 2026 года оставляем 25-е на выдачу. Если расходник ещё в пути, перенесите начало на день готовности после акклиматизации.</p>
  <div class="fields x4">${map(mat)}</div>
@@ -200,9 +241,9 @@ function schedule(f,sq){
 function economy(sq){
  let rows=[10,20,30,40,50,60,80,100,150,200],q=sq?state.cfg.qs:state.cfg.q;
  if(!rows.includes(q))rows.push(q);rows.sort((a,b)=>a-b);
- return `<details data-fold="batches" class="card space" open><summary>Сравнить тиражи</summary><div class="pad"><div class="tableBox"><table><thead><tr><th>Тираж</th><th>За штуку</th><th>Закупка</th><th>Остаток</th><th>С учётом закупки</th><th>Готовность</th></tr></thead><tbody>${rows.map(n=>{
+ return `<details data-fold="batches" class="card space" open><summary>Сравнить тиражи</summary><div class="pad"><div class="tableBox"><table><thead><tr><th>Тираж</th><th>Себестоимость</th><th>Рекомендация</th><th>Ваша цена</th><th>Закупка</th><th>Остаток</th><th>С учётом закупки</th><th>Готовность</th></tr></thead><tbody>${rows.map(n=>{
  let e=estimate(state,sq,n,true),p=plan(state,sq,n,e);
- return `<tr class="${q===n?'active':''}"><td>${btn(sq?'qs':'q',n+' шт.',n,'link')}</td><td>${rub(e.unit)}</td><td>${rub(e.buy)}</td><td class="${colorsign(e.profit)}">${rub(e.profit)}</td><td class="${colorsign(e.cash)}">${rub(e.cash)}</td><td class="${p.ok?'positive':'negative'}">${p.ok?dateStr(p.by):'ещё '+p.missing+' см.'}</td></tr>`
+ return `<tr class="${q===n?'active':''}"><td>${btn(sq?'qs':'q',n+' шт.',n,'link')}</td><td>${rub(e.unit)}</td><td>${rub(e.recommended)}</td><td>${rub(e.price)}</td><td>${rub(e.buy)}</td><td class="${colorsign(e.profit)}">${rub(e.profit)}</td><td class="${colorsign(e.cash)}">${rub(e.cash)}</td><td class="${p.ok?'positive':'negative'}">${p.ok?dateStr(p.by):'ещё '+p.missing+' см.'}</td></tr>`
  }).join('')}</tbody></table></div><p class="tiny mt">Нажмите на тираж для пересчёта. Сравнение и точка окупаемости используют автоматический расход, даже если вы вручную ввели литры для текущей закупки.</p></div></details>`
 }
 function ratesTable(rows,sq){
@@ -227,7 +268,7 @@ function joint(sq){
 function ranked(){
  const data=best(state);
  return `<section class="space"><div class="between"><h2>Что успеем выпустить</h2></div><p class="small mt">Базовые версии серий, ваш календарь, ставки и оборудование. Сначала показаны прибыльные партии с наибольшим выпуском. При выборе серии загрузится её исходная палитра.</p>
- <div class="tableBox mt"><table><thead><tr><th>Серия</th><th>За набор при ${state.cfg.q} шт.</th><th>Предел выпуска</th><th>Остаток на пределе</th></tr></thead><tbody>${data.map(v=>`<tr><td>${btn('benchmark',pad(v.i+1)+' · '+v.title,v.i,'link')}</td><td>${rub(v.u)}</td><td>${num(v.max)} шт.</td><td class="${colorsign(v.y)}">${v.max?rub(v.y):'—'}</td></tr>`).join('')}</tbody></table></div></section>`
+ <div class="tableBox mt"><table><thead><tr><th>Серия</th><th>Себестоимость · ${state.cfg.q} шт.</th><th>Рекомендация</th><th>Ваша цена</th><th>Предел выпуска</th><th>Остаток на пределе</th></tr></thead><tbody>${data.map(v=>`<tr><td>${btn('benchmark',pad(v.i+1)+' · '+v.title,v.i,'link')}</td><td>${rub(v.u)}</td><td>${rub(guidePrice(v.u,state.cfg.target))}</td><td>${rub(state.cfg.price)}</td><td>${num(v.max)} шт.</td><td class="${colorsign(v.y)}">${v.max?rub(v.y):'—'}</td></tr>`).join('')}</tbody></table></div></section>`
 }
 function howCalc(sq){
  return `<details class="card space" data-fold="basis"><summary>Как посчитаны сроки и деньги</summary><div class="pad stack">
@@ -239,7 +280,7 @@ function howCalc(sq){
 }
 function cost(){
  let d=state.d,f=findings(state),e=f.e;
- return intro('Смета тиража',titleOf(d)+' · три подвески с упаковкой',btn('csv','Смета CSV',0,'btn','download')+btn('print','Печать',0,'btn primary','print'))+
+ return intro('Смета тиража',titleOf(d)+' · три подвески с упаковкой',nav('case','Обоснование цены','btn soft','arrow')+btn('csv','Смета CSV',0,'btn','download')+btn('print','Печать',0,'btn primary','print'))+
  `<div class="card band"><div style="width:174px;max-width:190px" class="figure">${board(d,{lite:true})}</div><div class="stack"><div class="between"><h3>Сколько наборов</h3>${nav('studio','Изменить состав','link','edit')}</div>${qtybar(false)}</div></div>${issues(d)?'<div class="mt">'+info(issues(d),'warn')+'</div>':''}${money(f,false)}${params(false)}
  <div class="grid2 space">${schedule(f,false)}${breakdown(e)}</div>${joint(false)}<div class="card band mt noPrint"><div><h3>Проверить совместный выпуск</h3><p>80 наборов «Иней» и 40 сквишей высотой 51 мм. Подставить эту серию и эти тиражи в ваш календарь.</p></div>${btn('scenario','Пример партии','','btn soft','arrow')}</div>${ingredients(e,false)}${economy(false)}${ranked()}${howCalc(false)}`
 }
@@ -309,17 +350,20 @@ function materialsPage(){
 }
 function packagePage(){
  let d=state.d,e=estimate(state),rows=e.rows.filter(r=>packKeys.includes(r.k)),t=d.items[2],sample=setPositions(d);
- return intro('Упаковка','Одна коробка для всех серий. Отделка и расположение прорезей зависят от сборки.',btn('temp','Вкладыш 1:1',1,'btn','download')+btn('temp','Обечайка 1:1',0,'btn primary','download'))+
- `<div class="quick"><div class="stage"><div class="top"><strong>${packs[d.pack][0]}</strong><div class="seg">${tab('view','Закрыта',0,view===0,'')}${tab('view','Открыта',1,view===1,'')}</div></div>
- <div id="board" class="art">${board(d,{closed:view===0})}</div><div class="btm">200 × 100 × 30 мм ${btn('reference','Референс упаковки',12,'link','zoom')}</div></div>
- <div class="card panel"><h2>Обечайка</h2><div class="pills">${packs.map(([n],i)=>tab('pack',n,i,d.pack===i)).join('')}</div><p class="small">${packs[d.pack][1]}</p><div>${shade('Обечайка','sleeve',d.sleeve,'d')}${shade('Вкладыш','tray',d.tray,'d')}</div>
- ${btn('blue','Вернуть синий МЕДСИ','','link','reload')}
- <div class="end">${line('На набор',rub(sum(rows,'used')/e.q))}${line('Закупка на '+e.q+' шт.',rub(sum(rows,'buy')))}</div>
- ${d.pack===1&&(t.id%3!==2||isArch(t)||t.id===29)?info('Круглое окно совмещено с правым медальоном Ø58. Для другой формы выберите пояс или сделайте бумажную пробу.','warn'):''}</div></div>
- <div class="card band space"><div><h3>Партия наборов</h3><small>Цена отражается в общей смете</small></div>${qtybar(false)}</div>
- <div class="grid2 space"><div class="card pad stack"><h3>Примерка ложемента</h3><div class="figure">${packFile(d,true)}</div>
- <p>Три прорези по 7 мм. Центры от левого верхнего угла вкладыша, мм</p>${sample.map((p,i)=>line(roles[d.items[i].id%3],num(p.sx-4,1)+' × '+num(p.slit-4,1))).join('')}</div>
- <div class="card pad stack"><h3>Перед печатью</h3>${steps([['Измерьте собранный короб','Нужно свободное поле под вкладыш 192 × 92 мм. Проверьте внутреннюю длину, ширину, высоту и диагональный перекос. Под арки с подставкой оставьте запас по высоте.'],['Сделайте пробу на A4','Печатайте в масштабе 100%. Пояс 78 × 276 мм, широкая обечайка 200 × 276 мм. При полях больше 5 мм берите A3. Подгоните сгибы под внешний периметр коробки.'],['Проверьте цвет','Фирменный синий на экране #4C4BFF. В типографии задайте C84 M70 Y0 K0 отдельно. SVG в RGB служит примеркой. Красная линия — рез, голубой пунктир — сгиб. Уберите эти линии перед печатью тиража.']])}</div></div>
+ return intro('Упаковка','Готовый белый короб 200 × 100 × 30 мм. Нанесение по желанию.',btn('temp','Вкладыш',1,'btn','download')+btn('lid','Печать 1:1',0,'btn primary','download'))+
+ `<div class="quick wrapPack"><div><div class="stage"><div class="top"><strong>${packs[d.pack][0]}</strong><div class="seg">${tab('view','Крышка',0,view===0,'')}${tab('view','Внутри',1,view===1,'')}</div></div>
+ <div id="board" class="art">${board(d,{closed:view===0})}</div><div class="btm">200 × 100 × 30 мм ${ib('zoom','Увеличить эскиз')}</div></div></div>
+ <div class="card panel"><h2>Белая коробка</h2><div class="pills">${[3,4,5].map(i=>tab('pack',packs[i][0],i,d.pack===i)).join('')}</div><p class="small">${packs[d.pack][1]}</p>
+ ${d.pack>=4?`<div class="pills">${tab('lidmode','Градиент',0,d.colorBox!=='mono')}${tab('lidmode','Один цвет',1,d.colorBox==='mono')}</div>${d.colorBox==='mono'?shade('Краска','sleeve',d.sleeve,'d'):''}`:''}
+ <div>${shade('Вкладыш','tray',d.tray,'d')}</div>
+ <div class="end">${line('На один набор',rub(sum(rows,'used')/e.q))}${line('Закупка на '+e.q+' шт.',rub(sum(rows,'buy')))}${d.pack===3?'<p class="tiny mt">Стоимость печати и обечайки исключена.</p>':''}</div>
+ <details data-fold="sleeve"><summary>Другие варианты</summary><div class="pills mt">${[0,1,2].map(i=>tab('pack',packs[i][0],i,d.pack===i)).join('')}</div>
+ ${d.pack<3?`${shade('Обечайка','sleeve',d.sleeve,'d')}<div class="buttons mt">${btn('blue','Синий МЕДСИ','','link','reload')}${btn('temp','Обечайка',0,'btn','download')}</div>`:''}</details></div></div>
+ <div class="card band space"><div><h3>Тираж</h3><small>Отражается в общей смете</small></div>${qtybar(false)}</div>
+ <div class="grid2 space"><div class="card pad stack"><h3>Съёмный вкладыш</h3><div class="figure">${packFile(d,true)}</div>
+ <p>192 × 92 мм. Прорези по 7 мм. Центры от верхнего левого угла, мм</p>${sample.map((p,i)=>line(roles[d.items[i].id%3],num(p.sx-4,1)+' × '+num(p.slit-4,1))).join('')}</div>
+ <div class="card pad stack"><h3>Для своей печати</h3><div class="figure lidSample">${lidFile(d)}</div><div class="pills">${btn('lid','На крышку 1:1',0,'pill on','download')}${btn('lid','Зеркальное клише',1,'pill','download')}${btn('lid','Сам знак',2,'pill','download')}</div><p class="small">Макеты SVG. Для обычной коробки предложен отдельный знак по центру. Размер поля 200 × 100 мм. Проверьте внешний размер крышки, внутреннее дно и прилегание вкладыша. Сначала распечатайте на бумаге при 100%.</p><p class="small">На плоской заготовке печатайте прямо. Для штампа используйте чёрное зеркальное клише один раз, без повторного отражения. Градиент передаёт только цветная печать.</p></div></div>
+
  ${sub('Где купить',nav('cost','Изменить цены','link','edit'))}
  ${info('Для КС-047 заложено 570 ₽ за 10 шт. Найденные альтернативы того же номинального размера — WB 703 ₽ за 10 шт., Яндекс Маркет 1 105 ₽ за 10 шт. У Ozon в карточке 30 шт. Проверяйте текущие цены, внутренние габариты и дату доставки.')}<div class="card pad space"><h3>Поставщик коробки</h3><p class="small mt">Применить цену за 10 коробок в расчёте. Доставка в ставку не входит.</p><div class="pills mt">${[['КС-047',570],['КС-047 · от 100 шт.',400],['WB',703],['Яндекс Маркет',1105]].map(([n,p])=>tab('boxprice',n+' · '+rub(p),p,(state.cfg.prices.box??570)===p)).join('')}</div>${(state.cfg.prices.box===400&&(rows.find(r=>r.k==='box')?.count||0)<10)?'<div class="warn mt">Заказ меньше 100 коробок. Оптовая цена может быть недоступна.</div>':''}</div><div class="mt">${shopping(rows,false)}</div>
  ${sub('Упаковка для сердца',btn('cardSq','Вкладыш 50 × 70 мм','','btn','download'))}${shopping(estimate(state,true).rows.filter(r=>['bag','tag'].includes(r.k)),false)}`
@@ -352,14 +396,14 @@ function squishPage(){
  const count=mixture.amount/2;
  return intro('Анатомическое сердце','Мягкое литьё в одном цвете. Фирменный знак остаётся на карточке.',btn('pin','Закрепить','heart','btn','save')+btn('scroll','Скачать модели','heartfiles','btn primary','download'))+
  `<div class="squish"><div class="heartArt"><div class="chipTop"><span class="kicker">Сквиш &nbsp; / &nbsp; 3D</span><h2 id="toneName">${tone}</h2></div>
- <canvas width="690" height="660" id="heartCanvas" style="width:100%;max-height:488px;object-fit:contain;touch-action:none;cursor:grab;filter:drop-shadow(13px 15px 13px #24193938)"></canvas><button class="pill" data-do="reference" data-i="13">Референс ${icon('zoom')}</button><span class="chipBottom small">${sz.slice(0,3).join(' × ')} мм</span></div>
+ <canvas width="690" height="660" id="heartCanvas" style="width:100%;max-height:488px;object-fit:contain;touch-action:none;cursor:grab;filter:drop-shadow(13px 15px 13px #24193938)"></canvas><button class="pill" data-do="reference" data-i="-2">${photo('ref10','Образец сквиша')}${icon('closeup')}</button><span class="chipBottom small">${sz.slice(0,3).join(' × ')} мм</span></div>
  <section class="card panel"><div class="between"><h2>Оттенок и размер</h2><span class="tag b">${rub(e.price)}</span></div><div class="swatches sq">${hearts.map(([n,c],i)=>btn('hue','',i,c===s.color?'on':'','',`style="--c:${c}" title="${n}" aria-label="${n}"`)).join('')}</div>${shade('Цвет смеси','color',s.color,'s')}
  <div class="pills">${sizes.map(([h],i)=>tab('hsize',h+' мм',i,s.size===i)).join('')}</div>
  <p class="small">Чистый объём модели ${num(sz[3],2)} мл. ${s.ml?'В смете вручную задано '+num(s.ml,2)+' мл.':''} Вращайте сердце, чтобы посмотреть рельеф сосудов.</p>
  <label class="field">Силикон<select data-field="mix" data-scope="s"><option value="sq" ${s.mix==='sq'?'selected':''}>EpoxyMaster SQUISH · супермягкий</option><option value="eco" ${s.mix==='eco'?'selected':''}>Ecoflex 00-30 · упругий</option></select></label>
  <label class="field">Печать разъёмной формы<select data-field="mold" data-scope="s"><option value="fdm" ${s.mold==='fdm'?'selected':''}>FDM · PETG</option><option value="lcd" ${s.mold==='lcd'?'selected':''}>LCD · с изолирующим покрытием</option></select></label>
- <div class="fields">${dataField('cav','Число гнёзд','s')}${dataField('cycle','Один цикл, мин','s')}${dataField('ml','Объём, мл · 0 = авто','s')}${dataField('ps','Цена за шт., ₽')}</div></section></div>
- ${heartFiles()}${sub('Отдельная смета сквиша',btn('csv','Выгрузить CSV',1,'btn','download'))}${qtybar(true)}${money(f,true)}
+ <div class="fields">${dataField('cav','Число гнёзд','s')}${dataField('cycle','Один цикл, мин','s')}${dataField('ml','Объём, мл · 0 = авто','s')}</div></section></div>
+ ${heartFiles()}<div class='mt noPrint'>${btn('cardSq','Вкладыш для сквиша · 50 × 70 мм','','btn','download')}</div>${sub('Отдельная смета сквиша',btn('csv','Выгрузить CSV',1,'btn','download'))}${qtybar(true)}${money(f,true)}
  <div class="card band mt"><div><h3>${num(mixture.amount,1)} г смеси на заказ</h3><p>Компонент A — ${num(count,1)} г &nbsp; · &nbsp; B — ${num(count,1)} г. Включены потери и проба. Делите объём на замесы по числу гнёзд.</p></div>${btn('supply','Купить материалы',1,'btn primary','arrow')}</div>
  ${params(true)}<div class="grid2 space">${schedule(f,true)}${breakdown(e)}</div>${joint(true)}${economy(true)}${ingredients(e,true)}
  ${sub('Пробная отливка')}<div class="card pad">${steps(sqSteps())}<div class="row mt">${ext(sources.sqinfo,'EpoxyMaster SQUISH')}${ext(sources.ecoinfo,'Ecoflex 00-30')}${ext(sources.test,'Совместимость с фотополимером')}${ext(sources.scolor,'Колер')}</div></div>
@@ -371,7 +415,7 @@ function pinList(max=24){
  let d=value.d,s=value.s,e=estimate(value,heart);
  return `<article class="pinCard"><div class="figure" style="border-radius:0">${heart?`<canvas width="550" height="340" data-show="${i}" style="width:100%;touch-action:none"></canvas>`:board(d)}</div><div class="stack"><div class="between"><h3>${esc(name)}</h3>${ib('remove','Убрать',i,'trash')}</div>
  <p class="small">${heart?goods[s.mix][0]+' · '+sizes[s.size][0]+' мм · '+s.color:d.items.map(t=>materials[t.mat][0]).join(' / ')}</p>
- <div class="between"><b>${rub(e.unit)} <small>при ${e.q} шт.</small></b><div class="buttons">${btn('restore','Открыть',i,'btn primary')}${btn('rename','Имя',i,'btn','edit')}</div></div></div></article>`
+ <div class="between"><b>${rub(e.unit)} <small>при ${e.q} шт. · рекомендация ${rub(e.recommended)}</small></b><div class="buttons">${btn('restore','Открыть',i,'btn primary')}${btn('rename','Имя',i,'btn','edit')}</div></div></div></article>`
  }).join('')}</div>`
 }
 function favoritePage(){
@@ -404,7 +448,7 @@ function draw(keep=false){
   document.querySelector('button[data-do=undo]').disabled=!undo.length;
   document.querySelector('button[data-do=redo]').disabled=!redo.length;
  }
- let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),cost,supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
+ let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),cost,case:casePage,supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
  if(keep){
   let target=document.createElement('main');target.id='app';target.innerHTML=html;patchFields($('app'),target)
  }else $('app').innerHTML=html;
@@ -415,7 +459,7 @@ function draw(keep=false){
  document.title=pages[page]+' · Колледж МЕДСИ';
 }
 function showReference(i){
- let info=i===12?['Упаковка',['wrap','coveropen']]:i===13?['Сквиш',['ref10']]:[series[i].title,[series[i].img,...({2:['desk'],3:['tree','blue','berry','champ']}[i]||[])]];
+ let info=i===-1?['Упаковка',['wrap','coveropen'] ]:i===-2?['Сквиш',['ref10']]:[series[i].title,[series[i].img,...({2:['desk'],3:['tree','blue','berry','champ'],8:['ref1'],10:['ref3']}[i]||[])]];
  dialog(info[0],`<div class="stack"><img src="img/${info[1][0]}.webp" class="referenceFull" alt="Исходный референс" id="photoMain"><div class="pills">${info[1].length>1?info[1].map((v,j)=>btn('ref',j+1,v,'pill')).join(''):''}</div>
  <p class="small">Исходная визуализация. В конструкторе используются обновлённая надпись и текущие параметры. Для производства ориентируйтесь на предпросмотр модели.</p></div>`)
 }
@@ -423,7 +467,7 @@ function exportCSV(which){
  let sq=which===1,e=estimate(state,sq),rows=which===3?combine(state).combined:which===2?e.rows.filter(r=>packKeys.includes(r.k)):e.rows;
  const decimal=v=>typeof v==='number'?String(+v.toFixed(4)).replace('.',','):String(v);
  let cells=[['МЕДСИ',which===3?'Оба тиража':sq?'Сквиш':which===2?'Упаковка':titleOf(state.d)],['Тираж',which===3?state.cfg.q+' + '+state.cfg.qs:e.q],['Статья','Ед.','Расход','Л смеси','Склад','Фасовка','Цена','Упаковки','Закупка','В расход','Отмечено','Ozon','WB','Яндекс Маркет'],...rows.map(r=>[r.name,r.unit,r.amount,r.liters||'',r.stock,r.pack,r.price,r.count,r.buy,r.used,state.cfg.marked[r.key]?'Да':'',[0,1,2].map(i=>linkShop(r.key,i)[0])].flat()),['Сумма закупки',sum(rows,'buy')],['Стоимость материалов',sum(rows,'used')]];
- if(which<2)cells.push(['Труд',e.labor],['Подготовка',e.one],['Оборудование',e.machine],['Резерв',e.buffer],['Прочие',e.addCost],['Себестоимость за единицу',e.unit],['Цена',e.price],['Выручка',e.revenue],['Остаток до налогов',e.profit],['После оплаты фасовок',e.cash],['Оценка предела выпуска',maxBatch(state,sq)]);
+ if(which<2)cells.push(['Труд',e.labor],['Подготовка',e.one],['Оборудование',e.machine],['Резерв',e.buffer],['Прочие',e.addCost],['Себестоимость за единицу',e.unit],['Целевая маржа, %',e.target],['Рекомендуемая цена',e.recommended],['Цена продажи',e.price],['Себестоимость тиража',e.cost],['Выручка',e.revenue],['Остаток до налогов',e.profit],['После оплаты фасовок',e.cash],['Оценка предела выпуска',maxBatch(state,sq)]);
  saveFile('MEDSI_'+['Sets','Heart','Box','All'][which]+'.csv','\uFEFF'+cells.map(a=>a.map(x=>'"'+decimal(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
 }
 
@@ -439,13 +483,15 @@ function handle(action,param,el){
   let a=action==='undo'?undo:redo,b=action==='undo'?redo:undo;
   if(a.length){b.push(state);state=a.pop();persist();draw()}break
  }
+ case 'caseLot':case 'casePick':case 'caseSave':case 'caseAdopt':case 'caseStock':case 'caseSort':case 'caseRate':case 'caseList':case 'caseUse':if(['caseAdopt','caseUse'].includes(action)){modelThickness=0;relief=-1}return caseAction(action,param);
+ case 'acceptPrice':change(()=>c[i?'ps':'price']=estimate(state,!!i).recommended);break;
  case 'scenario':change(()=>{state.d=makeSet(4);state.s=defaults().s;c.q=80;c.qs=40;c.sqmold=48;c.over={};c.overs={}});$('joint').open=true;$('joint').scrollIntoView();break;
  case 'project':
   dialog('Мои проекты',`<div class="stack"><p>Сайт доступен по публичному адресу. Текущая сборка, изменённые цены и закреплённые варианты сохраняются только в этом браузере. Для переноса на другой компьютер скачайте проект, затем загрузите его здесь.</p><div class="buttons">${btn('json','Скачать JSON','','btn primary','download')}${btn('import','Открыть JSON','','btn','entry')}</div><div class="divider"></div>${nav('saved','Сравнить сохранённые · '+pins.length,'btn','compare')} ${btn('models','Модели набора','','btn','download')}<p class="tiny">Файл проекта содержит цены, параметры сметы и библиотеку ваших вариантов. Для согласования эскиза используйте SVG.</p>${ext('OFL.txt','Лицензия Inter')}</div>`,true);break;
  case 'import':$('import').click();break;
  case 'json':saveFile('MEDSI_project.json',JSON.stringify({version:3,state,pins},null,2),'application/json');close();break;
  case 'collection':gallery();break;
- case 'series':case 'benchmark':close();slot=0;view=0;set(()=>state.d=makeSet(i));window.scrollTo(0,0);break;
+ case 'series':case 'benchmark':close();modelThickness=0;relief=-1;slot=0;view=0;set(()=>{state.d=makeSet(i);if(action==='series')for(let key of ['pack','sleeve','colorBox'])state.d[key]=d[key]});window.scrollTo(0,0);break;
  case 'pin':{
   let heart=param==='heart',name=heart?'Сквиш · '+sizes[s.size][0]+' мм':titleOf(d)+' · '+(d.pal<0?'Свой цвет':palettes[d.pal].name);
   if(pins.find(p=>p.heart===heart&&JSON.stringify(p.value)===JSON.stringify(state))){toast('Этот вариант уже закреплён');return}
@@ -453,7 +499,7 @@ function handle(action,param,el){
   pins.unshift({name,heart,value:copy(state)});persist();draw();toast('Закреплено в сравнении · '+pins.length);break
  }
  case 'remove':pins.splice(i,1);persist();draw();break;
- case 'restore':remember();state=copy(pins[i].value);persist();slot=0;navigate(pins[i].heart?'heart':'studio');break;
+ case 'restore':remember();modelThickness=0;relief=-1;state=copy(pins[i].value);persist();slot=0;navigate(pins[i].heart?'heart':'studio');break;
  case 'rename':dialog('Название',`<label class="field">Как назвать вариант<input id="pinName" value="${esc(pins[i].name)}" maxlength="60"></label>${btn('renamed','Сохранить',i,'btn primary mt')}`,true);break;
  case 'renamed':pins[i].name=$('pinName').value.trim()||pins[i].name;close();persist();draw();break;
  case 'slot':
@@ -470,24 +516,31 @@ function handle(action,param,el){
  case 'view':view=i;draw();break;
  case 'zoom':dialog(titleOf(d),`<div class="figure">${board(d,{closed:page==='pack'?!view:!!view})}</div><div class="buttons mt">${d.items.map((u,j)=>btn('largeToy',roles[u.id%3],j,'btn','zoom')).join('')}</div>`);break;
  case 'largeToy':dialog(roles[d.items[i].id%3],`<div style="background:${d.tray}" class="figure">${mini(d.items[i],false)}</div>${btn('zoom','Весь набор','','btn mt','left')}`,true);break;
+ case 'camera':{let canvas=$('view3d');if(canvas?.camera){
+   let visible=canvas.camera(param);if(param==='coat'){let ctrl=$('pop').querySelector('[data-i=coat]');ctrl.textContent=visible?'Скрыть нанесение':'Показать нанесение';ctrl.setAttribute('aria-pressed',visible)}
+ }break}
+ case 'markMode':set(()=>t.logoMode=['brand','blue','white','mono'][i]);break;
+ case 'fast3d':modelsDialog();exportToy(i+':3d');break;
  case 'reference':showReference(i);break;
  case 'ref':$('photoMain').src='img/'+param+'.webp';break;
  case 'palView':palView=i;$('palettes').outerHTML=paletteSection();break;
  case 'palette':set(()=>{d.tray=palettes[i].p[0];d.pal=i;for(let u of d.items)Object.assign(u,tones(u,i))});
   if(window.innerWidth<790)document.querySelector('.stage').scrollIntoView({block:'start'});break;
- case 'brand':dialog('Цвет колледжа',`<div class="stack"><div style="padding:30px;background:#4C4BFF;border-radius:12px">${svg(logo('white',110,100,25,true),'0 0 200 50','Колледж МЕДСИ')}</div><p>Экранный синий — RGB 76 75 255, #4C4BFF. На бумаге используйте отдельный печатный рецепт C84 M70 Y0 K0. Сделайте цветопробу на выбранном картоне.</p><p>Белый и синий взяты из фирменного стиля. Остальные сочетания подобраны для зимней коллекции. В круговых надписях использованы контуры Inter Bold с кириллической «Д».</p>${btn('brandPals','Показать сочетания МЕДСИ','','btn primary')}</div>`,true);break;
+ case 'brand':dialog('Цвет колледжа',`<div class="stack"><div style="padding:30px;background:#4C4BFF;border-radius:12px">${svg(logo('white',110,100,25,true),'0 0 200 50','Колледж МЕДСИ')}</div><p>Цвета знака и акцентов</p><div class="pills">${['8FEFEA','08A6A6','7A80FB','00C3FF','91F2ED','DCF9F7','4C4BFF'].map(k=>btn('copyhex','<i class="sw" style="--c:#'+k+'"></i>#'+k,k,'pill')).join('')}</div><p>Экранный синий — RGB 76 75 255, #4C4BFF. На бумаге используйте отдельный печатный рецепт C84 M70 Y0 K0. Сделайте цветопробу на выбранном картоне.</p><p>Белый и синий взяты из фирменного стиля. Остальные сочетания подобраны для зимней коллекции. В круговых надписях использованы контуры Inter Bold с кириллической «Д».</p>${btn('brandPals','Показать сочетания МЕДСИ','','btn primary')}</div>`,true);break;
  case 'brandPals':close();palView=1;draw();$('palettes').scrollIntoView();break;
- case 'copyhex':navigator.clipboard?.writeText('#'+param).then(()=>toast('Скопировано #'+param)).catch(()=>toast('#'+param));break;
+ case 'copyhex':if(!navigator.clipboard){toast('#'+param);break}navigator.clipboard.writeText('#'+param).then(()=>toast('Скопировано #'+param)).catch(()=>toast('#'+param));break;
  case 'spreadMat':set(()=>d.items.forEach(u=>{u.mat=t.mat;u.glass=t.glass;u.ml=0}));break;
  case 'spread':
   dialog('Применить ко всем',`<div class="stack"><p>Скопировать с позиции ${slot+1}</p><div class="buttons">${['Основа','Рисунок','Лента','Все три цвета'].map((s,i)=>btn('spreadOne',s,i,'btn')).join('')}</div></div>`,true);break;
  case 'spreadOne':close();set(()=>{d.pal=-1;for(let v of d.items)for(let k of (i===3?['base','ink','ribbon']:[['base','ink','ribbon'][i]]))v[k]=t[k]});break;
  case 'tones':set(()=>{t.base=materials[t.mat][2];t.ink=materials[t.mat][3];d.pal=-1});break;
- case 'textreset':set(()=>Object.assign(t,{top:'КОЛЛЕДЖ',bottom:'МЕДСИ',size:100,typeScale:100}));break;
- case 'reset':set(()=>{state.d=makeSet(d.series)});break;
- case 'resetone':set(()=>{d.items[slot]=makeSet(d.series).items[slot];d.pal=-1});break;
+ case 'textreset':set(()=>Object.assign(t,{ml:0,top:'КОЛЛЕДЖ',bottom:'МЕДСИ',size:100,typeScale:100}));break;
+ case 'reset':set(()=>{let preset=makeSet(d.series);d.tray=preset.tray;d.pal=preset.pal;d.items.forEach(u=>Object.assign(u,tones(u,preset.pal)))});break;
+ case 'resetone':set(()=>{d.items[slot]=makeSet(t.id/3|0).items[t.id%3];d.pal=-1});break;
  case 'svg':if(!isBrand(d)){toast('Добавьте знак в конструкторе');break}
   saveFile('MEDSI_sketch.svg',board(d,{closed:page==='pack'?!view:!!view}).replace('viewBox=', 'width="1760" height="944" viewBox='),'image/svg+xml');break;
+ case 'lidmode':set(()=>d.colorBox=i?'mono':'brand');break;
+ case 'lid':saveFile(['Lid_200x100.svg','Stamp_mirrored.svg','College_MEDSI.svg'][i],i===2?mmPage(logo('brand',74,37.5,10,true),75,20):i===1?lidMaster(d):lidFile(d),'image/svg+xml');break;
  case 'boxprice':change(()=>c.prices.box=i);break;
  case 'pack':set(()=>d.pack=i);view=0;draw();break;
  case 'cardSq':{
@@ -523,9 +576,12 @@ function applyInput(inp,v){
  if(scope==='all'){d.pal=-1;d.items.forEach(u=>u[k]=v)}
  else if(scope==='toy'){
   t[k]=v;
-  if(k==='mat'){t.glass=v==='epoxy'||v==='pmma';t.ml=0}
+  if(k==='mat'){modelThickness=0;relief=-1;t.glass=v==='epoxy'||v==='pmma';t.ml=0}
+  if(k==='logo'&&v)t.logoMode='brand';
   if(k==='cut'&&v){t.top='КОЛЛЕДЖ';t.bottom='МЕДСИ'}
   if(['top','bottom'].includes(k))t.cut=false;
+  if(['top','bottom','cut','logo','size','typeScale','decor'].includes(k))t.ml=0;
+  if(k==='decor'&&v==='laser'){t.logoMode='mono';if(contrast(t.base,t.ink)<1.8)t.ink=lum(t.base)>.5?'#3C4970':'#FFFFFF'}
   if(['base','ink','ribbon'].includes(k))d.pal=-1;
  }else if(scope==='d'){d[k]=v;if(k==='tray')d.pal=-1}
  else if(scope.startsWith('piece'))d.items[Number(scope.at(-1))].ml=v;
@@ -536,6 +592,7 @@ function applyInput(inp,v){
 }
 function refreshPreview(){
  if($('board'))$('board').innerHTML=board(state.d,{touch:page!=='pack'&&!view,closed:page==='pack'?!view:!!view,selected:page==='studio'&&!view?slot:-1});
+ if($('quickPrice'))$('quickPrice').innerHTML=miniPrice();
  if($('issue'))$('issue').textContent=issues(state.d);
  if($('caption')&&!view)$('caption').textContent=state.d.pal<0?'Своя палитра':palettes[state.d.pal].name;
  if($('heartCanvas')){paintHeart();$('toneName').textContent='Свой оттенок'}

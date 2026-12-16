@@ -109,19 +109,10 @@ async function maskImage(content,res=20){
  return p
 }
 function segments(t){
- let n=t.id/3|0,r=t.id%3,g=geometry(t),{s,edge,mount}=illustration(t,g);
- let base=path(g.shape,'#222',`fill-rule="evenodd" ${g.flip?'transform="scale(1 -1)"':''}`),ink=s+edge+mount,drill='';
- if(g.open){base+=s;ink=(t.logo?logo(t.ink,20.4*t.size/100):star(0,0,9,t.ink))+edge}
- if(g.inner){
-  let h=n===10?12:r===0?20.2:r===1?9.2:20.5;
-  let x=r===0?1:0,y=n===10?17.2:27.12;
-  // Independently cut bail and pendant. Keep a gap for an open metal ring.
-  let z=n===10?10.8:r===0?19.9:r===1?11:r===2?20:18;
-  let obj=n===10?circ(12.2):r===0?move(path(A.goat,'#282838','fill-rule="evenodd"'),0,0,.91):r===1?move(path(heartD,'#282838'),0,2):circ(21);
-  base+=obj+circ(2.6,'#333',x,-z)+circ(2.35,'#333',x,-y+.5);
-  drill=circ(1.1,'#111',x,-z)+circ(.97,'#111',x,-y+.5);
- }
- return {base,ink,drill}
+ const g=geometry(t),{s,edge,mount}=illustration({...t,logoMode:'blue'},g);
+ let base=path(g.shape,'#222','fill-rule="evenodd" '+(g.flip?'transform="scale(1 -1)"':''))+g.bridge;
+ if(g.open)base+=s;
+ return {base,ink:(g.open?'':s)+edge+mount,drill:g.drill}
 }
 async function profiles(t){
  let n=t.id/3|0,r=t.id%3,res=24,w=72*res,h=90*res;
@@ -135,13 +126,18 @@ async function profiles(t){
   if(ok)stencil[i]=f[i]
  }
  let body=outlines(b,w,h,res,.034,.1),face=outlines(stencil,w,h,res,.031,.038);
- return {body,face}
+ return {body,face,gems:jewel(t)}
 }
 function modelGeo(profile,thick,depth){
  let parts=[],tris=[];
  for(const base of polyTree(profile.body)){
   let strokes=profile.face.filter(p=>inside(p[0],base[0])&&!base.slice(1).some(h=>inside(p[0],h)));
   if(!depth)strokes=[];
+  let stones=(profile.gems||[]).map(g=>{
+    const coords=p=>p.map(([x,y])=>[x,-y]);
+    return {a:orient(coords(g.v)),b:orient(coords(g.u)),z:thick+g.z}
+  }).filter(g=>g.a.every(q=>inside(q,base[0])&&!base.slice(1).some(h=>inside(q,h))));
+  if(stones.length)strokes=strokes.filter(p=>!stones.some(g=>inside(p[0],g.a)));
   let faces=[];
   const cap=(loops,z,up)=>{
    faces.push(loops.map(p=>shiftZ(up?p:rev(p),z)));
@@ -149,7 +145,17 @@ function modelGeo(profile,thick,depth){
   };
   const sides=(p,lo,hi)=>{for(let a of wall(p,lo,hi)){faces.push([a]);tris.push([a[0],a[1],a[2]],[a[0],a[2],a[3]])}};
   cap(base,0,false);for(let p of base)sides(p,0,thick);
-  for(let poly of polyTree(base.concat(strokes)))cap(poly,thick,true);
+  for(let poly of polyTree(base.concat(strokes,stones.map(g=>g.a))))cap(poly,thick,true);
+  for(const g of stones){
+   const a=shiftZ(g.a,thick),b=shiftZ(g.b,g.z);
+   cap([g.b],g.z,true);
+   for(let i=0;i<a.length;i++){
+    const j=(i+1)%a.length;
+    for(const tri of [[a[i],a[j],b[i]],[b[j],b[i],a[j]]]){
+     faces.push([tri]);tris.push(tri)
+    }
+   }
+  }
   for(let poly of polyTree(strokes)){cap(poly,thick+depth,true);for(let p of poly)sides(p,thick,thick+depth)}
   parts.push(faces)
  }
@@ -184,7 +190,7 @@ function stepFile(model,name){
    return add(`ORIENTED_EDGE('',*,*,${l},${sense})`)
   }
   const ids=faces.map(loops=>{
-   let r=loops[0],a=r[0],b=r[1],z=a[2]===r[2][2]?[0,0,area(r)>0?1:-1]:normal(...r);
+   let r=loops[0],a=r[0],b=r[1],z=a[2]===b[2]&&a[2]===r[2][2]?[0,0,area(r)>0?1:-1]:normal(...r);
    let plane=add(`PLANE('',${axis(pt(a)[0],z,unit(a,b))})`);
    let bounds=loops.map((p,i)=>{
     let list=p.map((v,j)=>edge(v,p[(j+1)%p.length]));
@@ -295,9 +301,11 @@ const partNames=['heart','front','back'];
 const heartBlobs={},heartCache={};
 async function readHeart(name){
  if(heartCache[name])return heartCache[name];
+ if(['porcelainGoat.step','porcelainGoat.mesh'].includes(name)&&!heartBlobs[name]){let keys=Array.from({length:name.endsWith('mesh')?2:3},(_,i)=>name+i);await Promise.all(keys.map(k=>readHeart(k)));heartBlobs[name]=keys.map(k=>heartBlobs[k]).join('')}
  if(!heartBlobs[name])await new Promise((ok,bad)=>{
   let s=document.createElement('script');s.src='heart/'+name+'.js';s.onload=ok;s.onerror=bad;document.head.append(s)
  });
+ if(/[0-9]$/.test(name))return;
  let b=Uint8Array.from(atob(heartBlobs[name]),x=>x.charCodeAt(0));
  const buffer=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  return heartCache[name]=new Uint8Array(buffer)
@@ -334,13 +342,13 @@ async function loadHeartAct(key,arg){
  }catch(e){console.error(e);toast('Не удалось прочитать модель. Откройте сайт в актуальном Chrome или Safari и повторите.')}
 }
 const fileLabel=(t,i)=>'MEDSI_'+(i+1)+'_'+pad((t.id/3|0)+1)+'_'+['Goat','Heart','College'][t.id%3];
-let relief=.65,modelThickness=0;
+let relief=-1,modelThickness=0;
 function modelsDialog(){
  const d=state.d;
- dialog('Модели выбранного набора',`<div class="stack"><div class="grid3">${d.items.map((t,i)=>`<div class="card pad"><div class="figure" style="background:${d.tray};display:flex;justify-content:center;height:156px">${mini(t,false)}</div><h3 class="mt">${i+1} · ${roles[t.id%3]}</h3><p class="small">${series[t.id/3|0].title} · ${materials[t.mat][0]}</p><div class="pills mt">${['STL','STEP','DXF','SVG'].map((l,j)=>btn('model',l,i+':'+l.toLowerCase(),j<2?'pill on':'pill')).join('')}</div>${btn('model','Посмотреть в 3D',i+':3d','link mt','zoom')}</div>`).join('')}</div>
- <div class="fields"><label class="field">Толщина основы, мм<select id="zBase">${[0,2,2.5,3,3.5,4,5].map(v=>`<option value="${v}" ${v===modelThickness?'selected':''}>${v||'По материалу'}</option>`).join('')}</select></label><label class="field">Рельеф для 3D, мм<select id="zDepth">${[0,.4,.65,.85,1.2].map(v=>`<option value="${v}" ${v===relief?'selected':''}>${v||'Без рельефа'}</option>`).join('')}</select></label></div>
- <div id="modStatus" role="status" class="info">Для лазера — слои CUT и ETCH в миллиметрах. Для печати — сплошной STEP с плоскими гранями и STL с тем же профилем. Текст и знак переносятся с эскиза. Цвет, ленты и покупные кольца в 3D не входят.</div>
- <p class="small">Кривые игрушек аппроксимированы контурами. Рельеф одноуровневый, спинка плоская. В режиме «По материалу» основа 3 мм, у эпоксидки 4 мм. Для гладкой основы поставьте рельеф 0. Учитывайте минимальные детали, ширину реза и сделайте пробу. ${issues(d)}</p>
+ dialog('Модели выбранного набора',`<div class="stack"><div class="grid3">${d.items.map((t,i)=>`<div class="card pad"><div class="figure" style="background:${d.tray};display:flex;justify-content:center;height:156px">${mini(t,false)}</div><h3 class="mt">${i+1} · ${roles[t.id%3]}</h3><p class="small">${series[t.id/3|0].title} · ${materials[t.mat][0]}</p><div class="pills mt">${['STL','STEP','DXF','SVG','УФ'].map((l,j)=>btn('model',l,i+':'+(l==='УФ'?'uv':l.toLowerCase()),j<2?'pill on':'pill')).join('')}</div>${btn('model','Посмотреть в 3D',i+':3d','link mt','zoom')}</div>`).join('')}</div>
+ <div class="fields"><label class="field">Толщина основы, мм<select id="zBase">${[0,2,2.5,3,3.5,4,5].map(v=>`<option value="${v}" ${v===modelThickness?'selected':''}>${v||'По материалу'}</option>`).join('')}</select></label><label class="field">Исполнение 3D<select id="zDepth">${[-1,-.2,0,.4,.65,.85,1.2].map(v=>`<option value="${v}" ${v===relief?'selected':''}>${v===-1?'По образцу':v<0?'Гравировка 0,2 мм':v?'Рельеф '+v+' мм':'Без рисунка'}</option>`).join('')}</select></label></div>
+ <div id="modStatus" role="status" class="info">${d.items.some(useRound)?'В режиме «По образцу» для белых силуэтов 3 мм доступны гладкие основы со скруглением. Рисунок печатается отдельно. ':''}УФ — цветной SVG 1:1. Для лазера — SVG или DXF, слои CUT и ETCH. В STL и STEP сохраняется форма без цвета.</div>
+ <details><summary>Как получить рельеф и перенести рисунок</summary><p class="small mt">Для выпуклой надписи на плоской основе выберите высоту рельефа. Печатные файлы сохраняются независимо от высоты. Толщина по материалу 3 мм, для эпоксидки 4 мм. Для особого профиля или толщины стенки прямые, кривые передаются отрезками. Для одноцветной гравировки на листе в режиме «По образцу» показано углубление 0,2 мм. Реальную глубину определяет проба. Грани камня остаются частью модели. Объём можно передать в смету из окна 3D.</p><p class="small">${issues(d)}</p></details>
  <div class="buttons">${btn('model','Все модели · ZIP','all:zip','btn primary','download')}${btn('svg','Эскиз набора','','btn','download')}</div></div>`)
 }
 async function exportToy(arg){
@@ -350,22 +358,36 @@ async function exportToy(arg){
  let panel=$('modStatus');panel.textContent='Строю контуры и проверяю тела…';
  let controls=[...$('pop').querySelectorAll('[data-do=model]')];controls.forEach(c=>c.disabled=true);
  try{
-  let files=[],notes=['МЕДСИ • '+titleOf(d),'Размеры в мм. Сначала тестовая деталь. Рез без компенсации пропила. CUT — сквозной рез, ETCH — гравировка. Прямые сегменты аппроксимируют кривые.',''];
+  let files=[],guides=[],notes=['МЕДСИ • '+titleOf(d),'Размеры в мм. Сначала тестовая деталь. Рез без компенсации пропила. CUT — сквозной рез, ETCH — гравировка. Прямые сегменты аппроксимируют кривые.',''];
   for(let i of slot==='all'?[0,1,2]:[Number(slot)]){
    let t=d.items[i],p=await profiles(t),z=modelThickness||(t.mat==='epoxy'?4:3),name=fileLabel(t,i);
-   let model=modelGeo(p,z,relief);
+   let auto=relief===-1,rounded=auto&&useRound(t)&&z===3&&t.decor!=='laser',height=auto?(t.decor==='laser'&&['ply','pmma'].includes(t.mat)?-.2:t.decor==='plain'&&!t.logo&&t.id%3!==2?0:.65):relief;
+   const ceramic=porcelain[t.id%3];
+   if(kind==='zip'){
+    const outline=p.body.map(loop=>'M'+loop.map(([x,y])=>x.toFixed(3)+' '+(-y).toFixed(3)).join('L')+'Z').join(' ');
+    guides.push(move(path(outline,'none','stroke="#da2935" stroke-width=".06"'),[38,100,162][i],50))
+   }
+   const model=rounded?{parts:[1],tris:unpackMesh(await readHeart(ceramic.name+'.mesh'))}:modelGeo(p,z,height);
+   if(kind==='uv'){saveFile(name+'_UV.svg',stencilFile(t),'image/svg+xml');panel.textContent='Нанесение 1:1 · 72 × 90 мм.';return}
    let ml=volMesh(model.tris);
-   if(kind==='3d'){previewModel(model.tris,t.base,roles[t.id%3],false,i);return}
+   if(kind==='3d'){await viewObject(model.tris,t,i,rounded);return}
    for(let f of kind==='zip'?['stl','step','svg','dxf']:[kind]){
-    let data=f==='stl'?stl(model.tris):f==='step'?stepFile(model,name):laserFile(p,f);
+    let data=f==='stl'?stl(model.tris):f==='step'?(rounded?await readHeart(ceramic.name+'.step'):stepFile(model,name)):laserFile(p,f);
     files.push([name+'.'+f,data])
    }
+   if(kind==='zip'){
+    files.push([name+'_UV.svg',stencilFile(t)]);
+    if(rounded&&p.face.length){
+      let raised=modelGeo(p,z,.65);
+      files.push(['Relief/'+name+'_065.stl',stl(raised.tris)],['Relief/'+name+'_065.step',stepFile(raised,name+'_065')])
+    }
+   }
    panel.textContent='Готово · '+num(ml,2)+' мл · тел '+model.parts.length+'.';
-   notes.push([name,materials[t.mat][0],t.base,t.ink,t.ribbon,t.top,t.bottom,'слой '+z+' + '+relief+' мм',num(ml,2)+' мл','тел '+model.parts.length].join(' / '))
+   notes.push([name,materials[t.mat][0],t.base,t.ink,t.ribbon,t.top,t.bottom,rounded?'скругление · 3 мм':z+' мм, '+(height<0?'гравировка ':'рельеф ')+Math.abs(height)+' мм'+(p.gems.length?', гранёная поверхность':'' ),num(ml,2)+' мл','тел '+model.parts.length].join(' / '))
   }
   if(kind==='zip'){
-   files.push(['readme.txt',notes.join('\r\n')],['sketch.svg',board(d)],['insert.svg',packFile(d,true)],['sleeve.svg',packFile(d,false)]);
-   if(isStand(d))files.push(...standFiles());
+   files.push(['readme.txt',notes.join('\r\n')],['sketch.svg',board(d)],['insert.svg',packFile(d,true)],['Lid_UV.svg',lidFile(d)],['Lid_mirror.svg',lidMaster(d)],['Set_UV.svg',printSheet(d)],['Set_layout.svg',mmPage(guides.join(''),200,100,'Совмещение · контуры без припуска')],['Как изготовить.txt',makeGuide(d)]);
+   if(d.pack<3)files.push(["sleeve.svg",packFile(d,false)]);if(isStand(d))files.push(...standFiles());
    saveFile('MEDSI_Models.zip',zipFiles(files));panel.textContent='Собран архив моделей, эскиз и шаблоны упаковки.'
   }else saveFile(...files[0])
  }catch(e){console.error(e);panel.textContent='Не удалось построить модель. Попробуйте выключить ажур или поставить рельеф 0.'}
@@ -383,12 +405,12 @@ function standFiles(){
 
 
 // Local depth buffer keeps the turntable usable without WebGL or a CDN.
-function turntable(canvas,triangles,color,heart=false,part=0){
+function turntable(canvas,triangles,color,heart=false,part=0,tex=null){
  let w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d'),img=ctx.createImageData(w,h),pix=img.data;
- let depth=new Float32Array(w*h),rx=heart?-.15:-.37,ry=heart?.19:-.24,zoom=1,drag,raf;
+ let depth=new Float32Array(w*h),rx=heart?-.15:-.14,ry=heart?.19:-.16,zoom=1,drag,raf;
  let all=triangles.flat(),corners=[Infinity,Infinity,Infinity],far=[-Infinity,-Infinity,-Infinity];
  for(let a of all)for(let i=0;i<3;i++){corners[i]=Math.min(a[i],corners[i]);far[i]=Math.max(a[i],far[i])}
- let center=corners.map((x,i)=>(x+far[i])/2),scale=.79*Math.min(w/(far[0]-corners[0]),h/(far[1]-corners[1]));
+ const rawz=far[2]-corners[2];let center=corners.map((x,i)=>(x+far[i])/2),scale=.79*Math.min(w/(far[0]-corners[0]),h/(far[1]-corners[1]));
  let coords=new Float32Array(triangles.length*9),N=new Float32Array(triangles.length*3),rgb=[1,3,5].map(k=>parseInt(color.slice(k,k+2),16));
  for(let i=0;i<all.length;i++){for(let j=0;j<3;j++)coords[i*3+j]=all[i][j]-center[j]}
  for(let i=0;i<triangles.length;i++)N.set(normal(...triangles[i]),3*i);
@@ -413,7 +435,12 @@ function turntable(canvas,triangles,color,heart=false,part=0){
     let k=((xx-x)*f-(yy-y)*l)/det;if(k< -1e-6)continue;
     let q=((yy-y)*u-(xx-x)*v)/det;if(q< -1e-6||q+k>1.000001)continue;
     let zz=z+k*(p[5]-z)+q*(p[8]-z),a=yy*w+xx;if(zz<depth[a])continue;
-    depth[a]=zz;let t=a*4;pix[t]=red;pix[t+1]=green;pix[t+2]=blue;pix[t+3]=255
+    depth[a]=zz;let t=a*4;pix[t]=red;pix[t+1]=green;pix[t+2]=blue;pix[t+3]=255;
+    if(tex&&N[j+2]>.59&&tex.active){
+     let a1=coords[s]*(1-k-q)+coords[s+3]*k+coords[s+6]*q+center[0],b1=coords[s+1]*(1-k-q)+coords[s+4]*k+coords[s+7]*q+center[1];
+     let ix=4*(Math.floor((45-b1)*tex.scale)*tex.w+Math.floor((36+a1)*tex.scale)),alpha=tex.img[ix+3]/255;
+     if(alpha>0)for(let ch=0;ch<3;ch++)pix[t+ch]=pix[t+ch]*(1-alpha)+alpha*(tex.img[ix+ch]*Math.min(1.05,shade*1.1)+glow*.25)
+    }
    }
   }
   ctx.putImageData(img,0,0)
@@ -424,6 +451,14 @@ function turntable(canvas,triangles,color,heart=false,part=0){
  canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
  canvas.onwheel=e=>{if(!canvas.closest('dialog'))return;e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.0012),.6,2.7);schedule()};
  canvas.ondblclick=()=>{rx=ry=0;zoom=1;schedule()};
+ canvas.camera=mode=>{
+  if(mode==='front'){rx=ry=0;zoom=1}
+  if(mode==='edge'){rx=-.23;ry=-1.25;zoom=.92}
+  if(mode==='turn'){rx=-.29;ry=-.62;zoom=1}
+  if(mode==='coat'&&tex)tex.active=!tex.active;
+  if(mode==='in'||mode==='out')zoom=clamp(zoom*(mode==='in'?1.13:.88),.6,2.7);
+  schedule();return tex?.active
+ };
  draw()
 }
 function previewModel(tris,color,title,heart=false,idx=0){

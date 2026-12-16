@@ -2,7 +2,7 @@
 // Pack prices are estimates for planning. Manufacturer instructions and the marketplace searches are distinct.
 const goods={
  fasteners:['Крепёж М3 с гайками','шт.',50,440,'винты M3 45 мм с гайками шайбами 50 комплектов','По 4 винта на форму. Для большой формы проверьте длину 45–50 мм на собранных половинах. Используйте шайбы.'],
- ply:['Берёзовая фанера ФК 2/2','лист',5,946,'Фанера 600×400 3 мм 2/2 береза 5 листов','Фанера 600 × 400 × 3 мм. Раскладка до 45 круглых заготовок с полями или 36 арок. Сначала проверить кромку и внутренние слои.','ply'],
+ ply:['Берёзовая фанера ФК 2/2','лист',5,968,'Фанера 600×400 3 мм 2/2 береза 5 листов','Фанера 600 × 400 × 3 мм. Раскладка до 45 круглых заготовок с полями или 36 арок. Сначала проверить кромку и внутренние слои.','ply'],
  pmma:['Акрил A3, прозрачный','лист',1,678,'Оргстекло ПММА прозрачное А3 420х297 3 мм литое','ПММА 420 × 297 × 3 мм. Уточнить размер у продавца. В смете 24 круга или 21 арка с одного листа. Для белой гравировки проверить матирование на обрезке.','pmma'],
  opal:['Акрил A3, цветной','лист',1,960,'Акрил ПММА молочный цветной 420х297 3мм лазер','ПММА 3 мм. Подобрать складской оттенок. Для нестандартного цвета использовать белый лист и печать по образцу.'],
  resin:['Печать мастер-моделей','г',1000,2593,'Anycubic стандартная серая смола 405 нм 1 кг','Серая смола LCD 405 нм. В расчёт печати заложен запас на поддержки. Режимы подобрать по инструкции к своей партии.','resin'],
@@ -24,6 +24,7 @@ const goods={
  box:['Белый короб КС-047','шт.',10,570,'коробка белая 200х100х30 мм 20х10х3 самосборная 10 шт','План по 57 ₽ за штуку. Уточнить внутренний размер и сроки. Поставщик указывает 40 ₽ от 100 коробок. В калькуляторе цена меняется вручную.','box'],
  insert:['Вкладыш 250–300 г/м²','лист',50,700,'бумага плотная матовая А4 250 г 50 листов','Размер 192 × 92 мм. Два вкладыша с одного A4 с полями под обрез. Пробить три прорези для ленты.'],
  sleeve:['Обечайка 170–200 г/м²','лист',50,540,'бумага для печати матовая А4 180 г 50 листов','Два узких пояса или одна широкая обечайка с листа A4. Проверить допустимые поля принтера.'],
+ lidink:['Нанесение на крышку','шт.',1,12,'краска для клише по картону синяя 30 мл','Условная ставка прямого нанесения на белую заготовку. Для штампа используйте одну краску, для цветного знака — прямую УФ-печать.'],
  print:['Печать и сборка обечайки','шт.',1,19,'двусторонний скотч 6 мм для картона 20 м','Плановая ставка на краску, склейку и биговку бумаги. Ручное время упаковки учтено в трудозатратах отдельно.'],
  sq:['EpoxyMaster SQUISH','г',1000,1449,'EpoxyMaster Squish силикон супермягкий для сквишей 1 кг','Обычная версия SQUISH SF-SQ-1000. A и B поровну по массе. Заложена матовая обработка поверхности после отверждения.','sq','sqinfo'],
  eco:['Ecoflex 00-30','г',900,4000,'Smooth-On Ecoflex 00-30 0.9 кг','Для более упругого образца. A и B поровну по массе. Рабочее время около 45 мин, отверждение 4 ч при 23 °C.','eco','ecoinfo'],
@@ -32,7 +33,7 @@ const goods={
  bag:['БОПП 80 × 120 с клапаном','шт.',100,189,'пакеты БОПП прозрачные 8х12 с клеевым клапаном 100 шт','Пробный пакет без натяга. Для крупного сердца взять 100 × 150 мм. Вкладывать после полного отверждения и проверки поверхности.','bag'],
  tag:['Карточка для сквиша','шт.',10,65,'визитка печать 50х70 картон мелованный 300','Печать 50 × 70 мм с фирменным блоком на лицевой стороне. Не окрашивать сам рельеф.']
 };
-const packKeys=['box','insert','sleeve','print'], squishKeys=['sq','eco','scolor','powder','bag','tag'];
+const packKeys=['box','insert','sleeve','print','lidink'], squishKeys=['sq','eco','scolor','powder','bag','tag'];
 const sizes=[[44,31,17,7.7355],[51,36,22,13.4492],[60,42,27,22.8454]];
 const sVol=s=>s.ml||sizes[s.size][3];
 function spec(key){return goods[key.split('@')[0]]}
@@ -57,7 +58,7 @@ function materialRows(amounts,c,sq,auto=false){
   const stock=c.stock[key]||0,amount=(!auto&&overrides[key]!=null)?overrides[key]:x;
   let count=Math.ceil(Math.max(0,amount-stock)/pack-1e-9);
   count=Math.max(0,count);
-  price=c.prices[key]??price;
+  price=c.prices[key]??c.prices[k]??price;
   const density={sq:c.sqD,eco:1.07,epoxy:c.epoxyD,tin:c.tinD,resin:c.resinD,white:c.resinD,clear:c.resinD}[k];
   return {key,k,name:glabel(key),unit,pack,stock,price,amount,base:x,count,used:amount*price/pack,buy:count*price,left:stock+count*pack-amount,density,liters:density?amount/density/1000:0}
  })
@@ -95,15 +96,17 @@ function estimate(st,sq=false,q=0,auto=false){
  }else{
   let u=0,w=0,bases=0,arr=new Set(),laserWeight=0,customColor=0;
   const matCount=new Set(d.items.map(t=>t.mat)).size;
-  hand=3.2+(d.pack===1?1.25:d.pack===2?.85:.35);
+  hand=3.2+(d.pack===1?1.25:d.pack===2?.85:d.pack===3?0:d.pack>3?.6:.35);
   for(let t of d.items){
    let n=t.id/3|0,r=t.id%3,ml=vol(t);
    add('ribbon@'+t.ribbon,q*c.ribbon/100*1.05);
-   if(n===6||n===10&&r===2){add('ring',qty*2);hand+=1.3}
-   if((n===8&&r!==2||n===10&&r===0)&&t.mat==='epoxy')add('gold',.009*qty);
-   let paint=t.mat==='ply'&&!isNatural(t)||t.mat==='resin'&&!['#F5EDE2','#F9F2E8','#F6F1E7','#FFFFFF','#F7F5EF','#FFFAF4'].includes(t.base.toUpperCase())&&!t.glass;
+   if(cutHanger(n,r)){add('ring',qty*2);hand+=1.3}
+   if(((n===10||n===19)&&r===0||n===16&&r===1)&&t.mat==='epoxy')add('gold',.009*qty);
+   let paint=t.mat==='ply'&&!isNatural(t)||t.mat==='resin'&&!['#F5EDE2','#F9F2E8','#F6F1E7','#FFFFFF','#F7F5EF','#FFFAF4','#FFF9F2'].includes(t.base.toUpperCase())&&!t.glass;
    if(paint){add('ink'+(t.base?'@'+t.base:''),qty*2.3);hand+=1.35;customColor++}
-   let decal=[5,7,9].includes(n)||t.mat==='pmma'&&t.glass&&lum(t.ink)<.67||t.mat==='pmma'&&!t.glass||t.mat==='ply'&&(!isNatural(t)||!['#784A30','#72482E','#80532E','#423320','#802739'].includes(t.ink.toUpperCase()))||(t.mat==='resin'||t.mat==='epoxy')&&t.base.toLowerCase()!==t.ink.toLowerCase()&&(r===2||t.logo||[1,2,4,11].includes(n));
+   const monochrome=t.decor==='laser'&&['ply','pmma'].includes(t.mat);
+   const decal=colorLogo(t)||!monochrome&&(colorPrint(t)||t.mat==='pmma'&&t.glass&&lum(t.ink)<.67||t.mat==='pmma'&&!t.glass&&(r===2||t.logo||n===11||n===12)||t.mat==='ply'&&(!isNatural(t)||!['#784A30','#72482E','#80532E','#423320','#802739'].includes(t.ink.toUpperCase()))||['resin','epoxy'].includes(t.mat)&&t.base!==t.ink&&(r===2||t.logo||[1,2,4,11,21].includes(n)));
+
    if(decal){add('uv',qty);hand+=.85}
    if(t.mat==='ply'||t.mat==='pmma'){
     let wood=t.mat==='ply';
@@ -121,27 +124,27 @@ function estimate(st,sq=false,q=0,auto=false){
     casts++;
     add('epoxy',(qty+1)*ml*c.epoxyD*1.1);
     add('epcolor@'+t.base,(qty+1)*ml*.003);
-    add('resin',ml*.8*c.resinD*1.2*c.copies);
+    add('resin',ml*c.resinD*1.2*c.copies);
     add('tin',c.tinMl*c.tinD*c.copies*1.09);
     add('petg',c.frame*c.copies);
     add('finish',2.3*c.copies);
     arr.add(t.base);hand+=2.75;
    }
   }
-  if(isStand(d)){add('ply',qty/11);laserWeight+=1.56;hand+=1.6}
+  if(isStand(d)){add('ply',qty*3/33);laserWeight+=1.56;hand+=1.6}
   if(casts){
    shots=Math.ceil(qty/c.copies);perShot=c.copies;
    preFDM=casts*c.copies*c.frame*1.5;
    preLCD=Math.ceil(casts*c.copies/4)*c.platetime;
    add('tools',(shots+1)*arr.size+Math.ceil(casts*c.copies/4));add('wash',Math.ceil(casts*c.copies/4));
-   prep=2;wait=c.epoxyCycle*60;
+   prep=1+Math.ceil(c.epoxyCycle/24);wait=c.epoxyCycle*60;
   }
   printed=Math.ceil(w/4)+Math.ceil(u/4);
   if(printed){add('wash',printed);msla=printed*c.platetime}
   laser=qty*c.laserm*laserWeight/3.6;
   if(d.pack===1)laser+=q*.72;
   hand=c.hand||hand+laser/qty;
-  add('aux',qty);add('box',q);add('sleeve',q*(d.pack===0?.5:1));add('insert',q*.5);add('print',q);
+  add('aux',qty);add('box',q);add('insert',q*.5);if(d.pack<3){add('sleeve',q*(d.pack===0?.5:1));add('print',q)}else if(d.pack>3)add('lidink',q);
   design=110+22*matCount+(bases?32:0)+(printed?55:0)+casts*(48+7*c.copies)+(isMix(d)?25:0)+(isStand(d)?20:0);
   if((customColor||req.uv)&&!casts)prep=1;
  }
@@ -150,7 +153,9 @@ function estimate(st,sq=false,q=0,auto=false){
  let rows=materialRows(req,c,sq,auto),raw=sum(rows,'used'),buy=sum(rows,'buy'),labor=work*c.wage/60,one=design*c.wage/60;
  let addCost=sq?c.extras:c.extra,subtotal=raw+machine+labor+one;
  let buffer=subtotal*c.reserve/100,cost=subtotal+buffer+addCost,unit=cost/q,revenue=q*price,profit=revenue-cost;
- return {q,qty,rows,price,raw,buy,one,machine,labor,unit,profit,revenue,cost,buffer,addCost,cash:profit+raw-buy,hand,work,design,laser,msla,preFDM,preLCD,casts,shots,perShot,prep,wait,printed}
+ const target=sq?c.targetSq:c.target;
+ const recommended=guidePrice(unit,target),margin=revenue>0?profit/revenue*100:null;
+ return {q,qty,rows,price,margin,recommended,target,raw,buy,one,machine,labor,unit,profit,revenue,cost,buffer,addCost,cash:profit+raw-buy,hand,work,design,laser,msla,preFDM,preLCD,casts,shots,perShot,prep,wait,printed}
 }
 
 
@@ -221,3 +226,5 @@ function best(st){
  }).sort((a,b)=>(b.y>0)-(a.y>0)||b.max-a.max||b.y-a.y);
 }
 
+
+function guidePrice(unit,target=35){return Math.ceil(unit/(1-target/100)/10-1e-9)*10||0}

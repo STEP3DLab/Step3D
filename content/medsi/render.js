@@ -58,7 +58,7 @@ function stamp(t,ink,sz=1,dx=0,dy=0,open=false){
  let s=lettering(t.top,true,ink,t.typeScale,open)+lettering(t.bottom,false,ink,t.typeScale,open);
  if(!open)s+=ring(15.38,ink,.54);
  if(!open&&t.top.length<10&&t.bottom.length<10)s+=star(-21.25,0,2.1,ink)+star(21.25,0,2.1,ink);
- s+=t.logo?logo(t.ink,20.4*t.size/100):star(0,0,9,ink);
+ 
  return move(s,dx,dy,sz)
 }
 const star=(x,y,k,c)=>move(path('M0 -1Q.075 -.12 .34 -.105L.85 0Q.1 .09 .08 .42L0 1Q-.09 .1 -.33 .105L-.85 0Q-.08 -.08 0 -1Z',c),x,y,k);
@@ -76,7 +76,7 @@ function stampPath(){
  return d+'Z'+orb(0,-29.2,1.5)
 }
 const stampD=stampPath();
-function geometry(t){
+function baseGeometry(t){
  let n=t.id/3|0,r=t.id%3,shape=A.disc,flip=true,eye=[0,-30.34],offset=0,inner='',extra='';
  const open=t.cut&&n===0&&r===2&&t.top==='КОЛЛЕДЖ'&&t.bottom==='МЕДСИ';
  if((n===0||n===11)&&r===0)shape=A.woodG;
@@ -97,7 +97,7 @@ function geometry(t){
  if(open)shape+=orb(0,0,25.34)+orb(0,0,17.4);
  return {shape,flip,eye,offset,inner,extra,open}
 }
-function illustration(t,geometry){
+function baseIllustration(t,geometry){
  const n=t.id/3|0,r=t.id%3,c=t.ink,b=t.base,g=geometry,neg=d=>group('scale(1 -1)',path(d,c,'fill-rule="evenodd"'));
  let s='',edge='',mount='';
  const goat=path(A.goat,c,'fill-rule="evenodd"'),h=path(heartD,c);
@@ -161,12 +161,19 @@ function drawToy(t,lite=false){
  if(!lite)defs+=shadow(id+'o',.65,1.28,1.04,.38)+shadow(id+'a',.43,.64,.46,.66);
  let wood=mat!=='ply'?'':array(lite?9:48,i=>stroke(`M-34 ${i*(lite?9:1.83)-44}q13 ${Math.sin(i).toFixed(2)*1.75} 30 1t41 -.7`,i%2?'#fff5ed':'#4c2a1c',.14+(i%6)*.055));
  let art=`<g ${clip}>${s}</g>${edge}${mount}`;
- if(n===6||n===10&&r===2||g.open)art=s+edge+mount;
+ if(g.bridge||g.open)art=s+edge+mount;
+ if(g.open)art=edge+mount;
+ if(facetToy(n,r)||n===15&&r===2)art=jewelArt(t)+art;
+ const bridge=g.bridge+(g.open?s:'');
+ let cutMask=g.drill?'mask="url(#'+id+'H)"':'';
+ if(g.drill)defs+='<mask id="'+id+'H" maskUnits="userSpaceOnUse" x="-36" y="-45" width="72" height="90">'+rect(-36,-45,72,90,'#fff')+g.drill+'</mask>';
  if(!lite&&emboss&&!g.open)art=`<g filter="url(#${id}a)">${art}</g>`;
  let body=`<g opacity="${glass?.72:1}">${vec(url(id+'s'))}</g>`+
  `<g ${clip}><g opacity=".066">${wood}</g>${shin?vec(url(id+'g')):''}
  <g stroke="${glass?'#FCFCFF':mix(src,'#FFFFFF',.55)}" stroke-width="${mat==='epoxy'?1.48:.53}">${vec('none')}</g></g>`+
- g.inner+art;
+ bridge+art;
+ if(cutMask)body='<g '+cutMask+'>'+body+'</g>';
+ body+=g.inner;
  let edgeBody=group('translate(.15 .54)',vec(mix(src,'#281914',.33)),glass?'opacity=".24"':'');
  let toy=`<defs>${defs}</defs><g ${lite?'':`filter="url(#${id}o)"`}>${edgeBody}${body}</g>`;
  return {toy,g,id}
@@ -177,14 +184,14 @@ function mini(t,lite=true){
 }
 function setPositions(d){
  let arches=d.items.every(isArch);
- return d.items.map((t,i)=>{let g=geometry(t),n=t.id/3|0,x=100+(i-1)*(arches?57:62),y=(n===2?51:53)+g.offset;return {x,y,sx:x+g.eye[0],sy:y+g.eye[1],slit:n===2?6.5:12.8}})
+ return d.items.map((t,i)=>{let g=geometry(t),n=t.id/3|0,x=100+(i-1)*(arches?57:62),y=(n===2?51:53)+g.offset;return {x,y,sx:x+g.eye[0],sy:y+g.eye[1],slit:n===2?7.6:hasPortrait(n,t.id%3)&&t.id%3===0?7.45:12.8}})
 }
 function board(d,{lite=false,selected=-1,touch=false,closed=false}={}){
  let id=uid(),p=setPositions(d);
  let defs=shadow(id+'b',.8,2.6,2.75,.26)+grad(id+'t',[[mix(d.tray,'#ffffff',.09)],[d.tray],[mix(d.tray,'#050620',.089)]]);
  let parts=d.items.map((t,i)=>{
   let {toy,g,id:tId}=drawToy(t,lite),{x,y,sx,sy,slit}=p[i];
-  const ribbon=rect(sx-3.55,slit,7.1,.88,'#15162388',.45)+path(`M${sx-2.36} ${slit+.26}L${sx-1.31} ${sy+.45}q1.3 1.1 2.62 0L${sx+2.36} ${slit+.26}Z`,url(tId+'r'),'stroke="#21203830" stroke-width=".16"');
+  const ribbon=(hasPortrait(t.id/3|0,t.id%3)?rect(sx-3.55,slit,7.1,.88,'#15162388',.45)+stroke(`M${sx-.45} ${slit+.28}V${sy-.34}q.45 1.27 .9 0V${slit+.28}`,url(tId+'r'),.93):rect(sx-3.55,slit,7.1,.88,'#15162388',.45)+path(`M${sx-2.36} ${slit+.26}L${sx-1.31} ${sy+.45}q1.3 1.1 2.62 0L${sx+2.36} ${slit+.26}Z`,url(tId+'r'),'stroke="#21203830" stroke-width=".16"'));
   let a=move(toy,x,y)+ribbon;
   if(touch)a+=rect(x-30.5,4,61,92,'transparent');
   if(selected===i)a+=rect(x-30.3,4.72,60.6,90,'none',2).replace('<rect','<rect stroke="#FFFFFF" stroke-width=".43" stroke-dasharray="1 1"')+circ(3.3,'#4C4BFF',x-25,10)+stroke(`M${x-26.5} 10l1 1 2 -2`,'white',.65);
@@ -193,7 +200,8 @@ function board(d,{lite=false,selected=-1,touch=false,closed=false}={}){
  let box=rect(0,0,200,100,'#fffdf7',.85)+rect(2.55,2.55,194.9,94.9,url(id+'t'),.45)+rect(2.8,2.8,194.4,94.4,'none',.32).replace('<rect','<rect stroke="#231b301c" stroke-width=".52"');
  let wrap='';
  if(closed){
-  if(d.pack===0)wrap=rect(0,0,200,100,'#fffdf7',1)+rect(61,0,78,100,d.sleeve)+logo(contrast(d.sleeve,'#ffffff')>2?'#FFFFFF':'#152547',56,100,50,true);
+  if(d.pack>=3)wrap=rect(0,0,200,100,'#fffefd',1)+rect(.9,.9,198.2,98.2,'#EAE8E3',.8)+rect(1.3,1.3,197.4,97.4,'#fffeFC',.65)+printMark(d);
+  else if(d.pack===0)wrap=rect(0,0,200,100,'#fffdf7',1)+rect(61,0,78,100,d.sleeve)+logo(contrast(d.sleeve,'#ffffff')>2?'#FFFFFF':'#152547',56,100,50,true);
   else wrap=sleeve(d);
  }
  return svg(`<defs>${defs}</defs><g ${lite?'':`filter="url(#${id}b)"`}>${box}</g>${parts}${wrap}`,'-10 -8 220 118',titleOf(d))
@@ -213,6 +221,7 @@ function packFile(d,insert){
   let cuts=setPositions(d).map(p=>stroke(`M${p.sx-7.5} ${p.slit-4}h7`,'#ff0000',.12)).join('');
   return svg(stroke('M0 0H192V92H0Z','#ff0000',.16)+cuts,'-3 -3 198 98','Вкладыш, мм','width="198mm" height="98mm"')
  }
+ if(d.pack>=3)return lidFile(d);
  let w=d.pack?200:78;
  let front=d.pack?sleeve(d):rect(0,0,78,100,d.sleeve)+logo(contrast(d.sleeve,'#ffffff')>2?'#FFFFFF':'#152547',56,39,50,true);
  let body=rect(0,0,w,264,d.sleeve)+move(front,0,132);
