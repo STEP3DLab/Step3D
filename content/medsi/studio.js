@@ -338,7 +338,11 @@ function materialsPage(){
  let table=stockFilter?left:rows;
  return intro('Материалы и закупка',sq?'Отдельный заказ на анатомические сквиши.':jointMode?'Две партии с общим запасом сырья.':'Список меняется вместе с выбранными игрушками и упаковкой.',btn('csv','Выгрузить список',matsMode,'btn','download')+btn('print','Печать','','btn primary','print'))+
  `<div class="pills noPrint">${['Наборы','Сквиши','Упаковка наборов','Общая закупка'].map((s,i)=>tab('supply',s,i,matsMode===i)).join('')}</div>
- <div class="card pad stack space"><div class="between"><h3>${sq?'Сердце':jointMode?'Общий заказ':titleOf(d)}</h3>${sq?nav('heart','Параметры','link','arrow'):btn('collection','Выбрать серию','','link','grid')}</div>
+ <div class="card pad stack space">${sq?`<div class="between"><h3>Сердце</h3>${nav('heart','Параметры','link','arrow')}</div>`:`
+ <details class="supplySeries">
+ <summary title="Выбрать серию">${jointMode?'Общий заказ · ':''}${titleOf(d)}</summary>
+ <div class="noPrint">${series.map(({title,img,i})=>tab('series',photo(img,'')+esc(title),i,!isMix(d)&&d.series===i,'thumb')).join('')}</div>
+ </details>`}
  ${jointMode?`<div class="fields">${dataField('q','Наборы')}${dataField('qs','Сквиши')}</div>`:qtybar(sq)}
  ${!sq&&matsMode!==2?`<div class="grid3">${d.items.map((t,i)=>`<div class="hint"><div class="tiny">${i+1} · ${series[t.id/3|0].title}</div><b>${roles[t.id%3]} · ${materials[t.mat][0]}</b><p>${typeOf(t)} · ${['resin','epoxy'].includes(t.mat)?num(vol(t),2)+' мл/шт.':dims(t).join(' × ')+' мм'}</p></div>`).join('')}</div>`:''}</div>
  <div class="grid3 space">${metric('Полная закупка',rub(sum(rows,'buy')),'Склад уже вычтен','main')}${metric('Осталось купить',rub(sum(left,'buy')),left.length+' поз.')}${metric('Отмечено',done+' / '+rows.length,'Отметки сохраняются')}</div>
@@ -566,7 +570,13 @@ function handle(action,param,el){
  }
 }
 document.addEventListener('click',e=>{let t=e.target.closest('[data-do]');if(t)handle(t.dataset.do,t.dataset.i,t)});
+document.addEventListener('click',e=>{
+ const menu=document.querySelector('.supplySeries[open]');
+ if(menu&&!menu.contains(e.target))menu.open=false;
+});
 document.addEventListener('keydown',e=>{
+ const menu=document.querySelector('.supplySeries[open]');
+ if(menu&&e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();return}
  if(e.target.matches('input,textarea,select')||$('pop').open)return;
  if(e.target.classList.contains('hit')&&['Enter',' '].includes(e.key)){e.preventDefault();handle('slot',e.target.dataset.i)}
  if((e.ctrlKey||e.metaKey)&&(e.code==='KeyZ'||e.code==='KeyY')){e.preventDefault();handle(e.shiftKey||e.code==='KeyY'?'redo':'undo')}
