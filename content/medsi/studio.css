@@ -528,3 +528,13 @@ nav button{font-size:13px;padding:8px 5px}
 
 .finFilterActions{gap:8px;margin-bottom:12px}.finFilterActions small{font-size:12px}.finFilterActions .pill{flex:none;font-size:12px}.finBarRow.selected{background:#f1f2ff;border-radius:6px;padding-inline:6px}.finPage .finGraphHead h3{font-size:16px}.finPage #finFocus{scroll-margin-top:16px}
 @media(max-width:600px){.finFilterActions{flex-wrap:wrap}.finGraph svg{min-height:0}.finPage .finGraph{padding:11px}.finPage .finTableRow{gap:10px}.finPage .finTableRow .finName{font-size:15px}}
+
+.supplySeries{position:relative;width:fit-content;max-width:100%}
+.supplySeries summary{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:600;letter-spacing:-.017em;min-height:36px;list-style:none}
+.supplySeries summary::-webkit-details-marker{display:none}
+.supplySeries summary:after{content:'';width:8px;height:8px;border:solid var(--blue);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-right:5px}
+.supplySeries[open] summary:after{transform:translateY(2px) rotate(225deg)}
+.supplySeries summary:hover,.supplySeries[open] summary{color:var(--blue)}
+.supplySeries>div{position:absolute;left:0;top:calc(100% + 5px);z-index:6;display:grid;gap:6px;padding:8px;width:min(330px,76vw);max-height:42vh;overflow:auto;overscroll-behavior:contain;background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 10px 32px #16234324}
+.supplySeries .thumb.on{background:#efefff;color:var(--blue)}
+@media print{.supplySeries summary:after{display:none}}
