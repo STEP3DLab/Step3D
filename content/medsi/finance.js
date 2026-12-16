@@ -138,7 +138,7 @@ function finSettings(compare){
 }
 function finStats(v){
  const {e,cap,p}=v,[s,cls]=finStatus(v),remaining=v.stressCash;
- return `<section class="finFocus">
+ return `<section class="finFocus" id="finFocus">
  <div class="finChosen card"><div class="finThumb">${board(v.d,{lite:true})}</div><div><small>${esc(v.method)}</small><h2>${esc(v.key==='mine'?titleOf(v.d):v.title)}</h2><span class="finTag ${cls}">${s}</span><p class="tiny">Тираж ${e.q} компл. = ${e.q*3} игрушек · запуск ${e.qty} компл.</p><div class="buttons noPrint">${v.key==='mine'?nav('studio','Изменить набор','btn','edit'):`${finButton('adopt','В смету',v.key)}${finButton('construct','В конструктор',v.key)}`}</div></div></div>
  <div class="finMetrics">${metric('Себестоимость 1 комплекта',finFmt(e.unit,v.high/e.q),'Цена продажи '+rub(e.price),'main')}
  ${metric('Результат после закупки',finSignedRange(v.stressCash,v.cash),'Вся партия · до налогов',colorsign(remaining))}
@@ -158,7 +158,7 @@ function finCurve(v,compare){
  const cost=finMeasure==='cost',ref=cost?v.e.price:0;
  const arr=vals.flatMap(x=>x.slice(1));arr.push(ref,finVal(v,finMeasure,true),finVal(v,finMeasure,false));
  let lo=Math.min(0,...arr),hi=Math.max(0,...arr);if(hi===lo)hi=lo+1;
- const W=720,H=280,L=79,R=19,T=24,B=43,xx=q=>L+(q-1)/(n-1)*(W-L-R),yy=z=>T+(hi-z)/(hi-lo)*(H-T-B);
+ const mobile=typeof window!=="undefined"&&window.innerWidth<600,W=mobile?390:720,H=mobile?245:280,L=mobile?61:79,R=mobile?12:19,T=24,B=43,xx=q=>L+(q-1)/(n-1)*(W-L-R),yy=z=>T+(hi-z)/(hi-lo)*(H-T-B);
  const path=i=>vals.map((x,j)=>(j?'L':'M')+xx(x[0]).toFixed(2)+' '+yy(x[i]).toFixed(2)).join(' ');
  const ticks=Array.from({length:5},(_,i)=>lo+(hi-lo)*i/4);
  const xt=[...new Set([1,Math.round(n/4),Math.round(n/2),Math.round(n*3/4),n])];
@@ -177,7 +177,7 @@ function finCurve(v,compare){
 }
 function finFilters(){
  return `<div class="card pad finFilter noPrint"><div class="finFilterTop"><div class="pills">${[['tech','Технологии'],['series','22 коллекции'],['all','Все варианты']].map(([k,l])=>finButton('group',l,k,k===finGroup)).join('')}</div><label class="field">Показывать<select data-fin="status">${[['all','Все, включая убытки'],['ready','Успеваем к сроку'],['gain','Только в плюсе'],['loss','Убыток или риск'],['late','Не успеваем']].map(([k,l])=>`<option value="${k}" ${finStatusFilter===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
- <div class="finToggles">${Object.entries(finMatNames).map(([k,l])=>`<label class="check"><input type="checkbox" data-fin="filtermat" value="${k}" ${finMats.has(k)?'checked':''}> ${l}</label>`).join('')}</div></div>`
+ <div class="between finFilterActions"><small>Фильтр включает все наборы с отмеченными материалами, в том числе смешанные.</small>${finButton('focus','↑ К выбранному расчёту')}</div><div class="finToggles">${Object.entries(finMatNames).map(([k,l])=>`<label class="check"><input type="checkbox" data-fin="filtermat" value="${k}" ${finMats.has(k)?'checked':''}> ${l}</label>`).join('')}</div></div>`
 }
 function finBars(rows){
  if(!rows.length)return info('Нет вариантов по выбранным фильтрам.');
@@ -185,7 +185,7 @@ function finBars(rows){
  return `<div class="card pad finBars"><h3>${finMeasure==='cost'?'Себестоимость за комплект':finMeasure==='profit'?'Результат по расходу за партию':'После закупки за партию'} · при росте затрат</h3>
  ${rows.map(v=>{
   let z=finVal(v,finMeasure,true),p=Math.min(50,Math.abs(z)/scale*50),cl=finMeasure==='cost'?'cost':z<0?'loss':'gain';
-  return `<button type="button" class="finBarRow ${!v.feasible?'unready':''}" data-fin="choose" data-value="${v.key}" aria-label="${esc(v.title+' '+rub(z)+' '+finStatus(v)[0])}"><span>${esc(v.title)}<small>${!v.feasible?'Не успеваем':v.key==='mine'?'Текущий состав':''}</small></span><span class="finTrack"><i class="${cl}" style="left:${z<0?50-p:50}%;width:${p}%"></i></span><b class="${finMeasure==='cost'?'':colorsign(z)}">${finMeasure==='cost'?rub(z):finSigned(z)}</b></button>`
+  return `<button type="button" class="finBarRow ${v.key===caseKey?'selected':''} ${!v.feasible?'unready':''}" data-fin="choose" data-value="${v.key}" aria-label="${esc(v.title+' '+rub(z)+' '+finStatus(v)[0])}"><span>${esc(v.title)}<small>${!v.feasible?'Не успеваем':v.key==='mine'?'Текущий состав':''}</small></span><span class="finTrack"><i class="${cl}" style="left:${z<0?50-p:50}%;width:${p}%"></i></span><b class="${finMeasure==='cost'?'':colorsign(z)}">${finMeasure==='cost'?rub(z):finSigned(z)}</b></button>`
  }).join('')}<small>Нажмите на строку для разбора. Бледные полосы — расчёт вне срока.</small></div>`
 }
 function finTable(rows,selected){
@@ -194,11 +194,11 @@ function finTable(rows,selected){
  }).join('')}</div>`
 }
 function finBreakdown(v,compare){
- const e=v.e,price=e.price,need=price>0?Math.ceil((e.revenue-v.stressCash)/price):null;
+ const e=v.e,price=e.price,need=price>0?Math.ceil((e.revenue-v.stressCash)/price):null;let breakEven=0;for(let n=1;n<=v.cap;n++){const x=finCalc(v,state,n,compare,false,false);if(x.feasible&&x.stressCash>=0&&x.stressProfit>=0){breakEven=n;break}}
  const costLines=[['Материалы и упаковка',e.raw],['Мастер-модели / подготовка',e.one],['Сборка и отделка',e.labor],['Станки',e.machine],['Резерв и прочие',e.buffer+e.addCost]];
  let total=e.cost;
- return `<div class="grid2 space finBreak"><div class="card pad"><h3>Структура себестоимости</h3><div class="finStackBar">${costLines.map(([l,z],i)=>`<i style="width:${total?z/total*100:0}%;background:${['#7388bd','#b0b9d9','#4c4bff','#91c4c5','#d3b59c'][i]}" title="${esc(l+' '+rub(z))}"></i>`).join('')}</div>${costLines.map(([l,z])=>line(l,rub(z))).join('')}${line('Итого на партию',rub(total))}${line('Оснастка в материалах',rub(sum(e.rows.filter(r=>['tin','resin','petg','finish'].includes(r.k)),'used')))}</div>
- <div class="card pad"><h3>Окупаемость и срок</h3>${line('Себестоимость / компл.',finFmt(e.unit,v.high/e.q))}${line('Цена без убытка с закупкой',rub(guidePrice((e.revenue-v.stressCash)/e.q,0)))}${line('Цена при марже '+v.w.cfg.target+'%',rub(v.recommend))}${line('Продать для окупаемости',need===null?'—':need+' из '+e.q+' компл.')}${line('Подготовка + выпуск',v.p.total+' из '+v.p.days+' смен')}${line('Узкое место',v.p.limit)}
+ return `<div class="grid2 space finBreak"><div class="card pad"><h3>Структура себестоимости</h3><div class="finStackBar">${costLines.map(([l,z],i)=>`<i style="width:${total?z/total*100:0}%;background:${['#7388bd','#b0b9d9','#4c4bff','#91c4c5','#d3b59c'][i]}" title="${esc(l+' '+rub(z))}"></i>`).join('')}</div>${costLines.map(([l,z])=>line(l,rub(z))).join('')}${line('Итого на партию',rub(total))}${e.casts?line('Сырьё для оснастки (включено)',rub(sum(e.rows.filter(r=>['tin','resin','petg'].includes(r.k)),'used'))):''}</div>
+ <div class="card pad"><h3>Окупаемость и срок</h3>${line('Себестоимость / компл.',finFmt(e.unit,v.high/e.q))}${line('Цена без убытка с закупкой',rub(guidePrice((e.revenue-v.stressCash)/e.q,0)))}${line('Цена при марже '+v.w.cfg.target+'%',rub(v.recommend))}${line('Продать для окупаемости',need===null?'—':need+' из '+e.q+' компл.')}${line('Первый безубыточный тираж в срок',breakEven?breakEven+' компл.':'Нет')}${line('Подготовка + выпуск',v.p.total+' из '+v.p.days+' смен')}${line('Узкое место',v.p.limit)}
  <div class="dateGrid">${shifts(v.w.cfg).map((d,i)=>`<div class="day ${i<v.p.first?'pre':i<v.p.total?'run':'rest'}">${dateStr(d)}<small>${i<v.p.first?'проба':i<v.p.total?'выпуск':'резерв'}</small></div>`).join('')}</div><p class="tiny">Целые фасовки, труд и станки учтены. Налоги и доставка — в «Прочих». Рост затрат: сырьё +10%, труд и станки +15%.</p></div></div>`
 }
 function finLotTable(v,compare){
@@ -223,7 +223,7 @@ function finMain(compare,defs,chosen){
  if(compare){
   const all=defs.map(r=>finCalc(r,state,q,true)),rows=all.filter(finFilter);
   rows.sort((a,b)=>(b.feasible-a.feasible)||(b.stressCash-a.stressCash));
-  html+=sub('Сравнение при '+q+' комплектах')+finFilters()+finBars(rows)+finTable(rows,chosen.key)+finCastTable(defs)
+  html+=sub('Сравнение при '+q+' комплектах')+finFilters()+finBars(rows)+`<details class="card space" data-fold="finExact"><summary>Точные суммы: ${rows.length} вариантов</summary><div class="pad">${finTable(rows,chosen.key)}</div></details>`+finCastTable(defs)
  }
  html+=finBreakdown(selected,compare)+finPurchase(selected,compare)+finLotTable(selected,compare);
  if(!compare)html+=joint(false)+`<div class="buttons mt noPrint">${nav('supplies','Материалы и магазины','btn','arrow')}${nav('pack','Упаковка','btn','arrow')}${nav('heart','Сквиш','btn','arrow')}</div>`;
@@ -268,6 +268,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-fin]');if(!b||!['cost','case'].includes(page))return;
  const k=b.dataset.fin,v=b.dataset.value;
  if(k==='export')return finExport();
+ if(k==='focus'){const el=$('finFocus');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(k==='adopt'||k==='construct')return finAdopt(v,k==='adopt'?'cost':'studio');
  if(k==='lot'){remember();finSetQty(+v);persist()}
  if(k==='group')finGroup=v;
