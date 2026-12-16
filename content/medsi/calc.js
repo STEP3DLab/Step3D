@@ -154,7 +154,7 @@ function estimate(st,sq=false,q=0,auto=false){
  let addCost=sq?c.extras:c.extra,subtotal=raw+machine+labor+one;
  let buffer=subtotal*c.reserve/100,cost=subtotal+buffer+addCost,unit=cost/q,revenue=q*price,profit=revenue-cost;
  const target=sq?c.targetSq:c.target;
- const recommended=(sq?guidePrice(unit,target):setPricing({raw,one,machine,labor,addCost,q,target,buy},c).recommend),margin=revenue>0?profit/revenue*100:null;
+ const recommended=Math.max(price,setPricing({raw,one,machine,labor,addCost,q,target,buy},c).recommend),margin=revenue>0?profit/revenue*100:null;
  return {q,qty,rows,price,margin,recommended,target,raw,buy,one,machine,labor,unit,profit,revenue,cost,buffer,addCost,cash:profit+raw-buy,hand,work,design,laser,msla,preFDM,preLCD,casts,shots,perShot,prep,wait,printed}
 }
 
@@ -234,3 +234,4 @@ function setPricing(e,c,buy=e.buy){
  const cover=high-e.raw*1.1+buy*1.1;
  return {high,cover,recommend:Math.max(guidePrice(high/e.q,e.target),guidePrice(cover/e.q,0))};
 }
+

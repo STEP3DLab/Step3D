@@ -3,6 +3,8 @@
 let finGroup='tech',finStatusFilter='all',finMats=new Set(['ply','pmma','resin','epoxy']),finMeasure='cash',finCureConfirmed=false,finFrame=0,finEditing=null;
 const finMatNames={ply:'Фанера',pmma:'Акрил',resin:'Фотополимер',epoxy:'Эпоксидная смола'};
 const finCaps=new Map();
+try{let f=JSON.parse(localStorage.getItem('medsi.finance.27')||'null');if(f){caseFromZero=f.zero!==false;caseExtra=f.extra?10:0;finCureConfirmed=!!f.cure}}catch(_){}
+function saveFinSettings(){try{localStorage.setItem('medsi.finance.27',JSON.stringify({zero:caseFromZero,extra:caseExtra,cure:finCureConfirmed}))}catch(_){}}
 function finRunDefs(st){
  const canonical=makeSet(7);
  function recipe(mats,clear=false){
@@ -39,7 +41,7 @@ function finRunDefs(st){
  })
 }
 function finWorkspace(run,st,compare){
- const cfg={...st.cfg,stock:compare&&caseFromZero?{}:st.cfg.stock,over:compare?{}:st.cfg.over,ready:st.cfg.ready<'2026-12-17'?'2026-12-17':st.cfg.ready,deadline:st.cfg.deadline>'2026-12-24'?'2026-12-24':st.cfg.deadline};
+ const cfg={...st.cfg,stock:caseFromZero?{}:st.cfg.stock,over:compare&&run.key!=='mine'?{}:st.cfg.over,ready:st.cfg.ready<'2026-12-17'?'2026-12-17':st.cfg.ready,deadline:st.cfg.deadline>'2026-12-24'?'2026-12-24':st.cfg.deadline};
  return {...st,d:run.d,cfg}
 }
 function finPlan(w,e,stress=true){
@@ -66,22 +68,21 @@ function finLimit(w){
  if(finCaps.size>200)finCaps.clear();finCaps.set(key,lo);return lo
 }
 function finCalc(run,st,n,compare=true,manual=false,withLimit=true){
- const w=finWorkspace(run,st,compare),c=w.cfg,q=Math.max(1,Math.floor(n)),e=estimate(w,false,q,!manual);
- const extra=compare?caseExtra:0;
+ const w=finWorkspace(run,st,compare),c=w.cfg,q=Math.max(1,Math.floor(n)),e=estimate(w,false,q,!(manual||run.key==='mine'&&q===st.cfg.q));
+ const extra=caseExtra;
  const fixed=['uv','aux','wash','lidink','print'];
  const rows=e.rows.map(r=>{
   const want=r.amount*(fixed.includes(r.k)?1:1+extra/100);
   const count=Math.max(0,Math.ceil((want-r.stock)/r.pack-1e-9));
   return {...r,count,spend:count*r.price,want,remain:r.stock+count*r.pack-r.amount}
  });
- const buy=sum(rows,'spend'),other=e.one+e.machine+e.labor;
- const high=(e.raw*1.1+other*1.15)*(1+c.reserve/100)+e.addCost;
+ const buy=sum(rows,'spend');
+ const {high,cover,recommend}=setPricing(e,c,buy);
  const cash=e.revenue-(e.cost-e.raw)-buy;
- const stressCash=e.revenue-(high-e.raw*1.1)-buy*1.1;
+ const stressCash=e.revenue-cover;
  const p=finPlan(w,e),pBase=finPlan(w,e,false),brand=isBrand(run.d);
  const cap=withLimit?finLimit(w):0;
- const recommend=Math.max(guidePrice(high/q,c.target),guidePrice((high-e.raw*1.1+buy*1.1)/q,0));
- return {...run,w,e,rows,buy,high,cash,stressCash,profit:e.profit,stressProfit:e.revenue-high,p,pBase,brand,cap,recommend,feasible:brand&&p.ok}
+ return {...run,w,e,rows,buy,high,cash,stressCash,profit:e.profit,stressProfit:e.revenue-high,p,pBase,brand,cap,recommend:Math.max(e.price,recommend),floor:recommend,feasible:brand&&p.ok}
 }
 function finFmt(a,b){
  if(Math.abs(a-b)<.5)return rub(a);
@@ -95,8 +96,8 @@ function finSignedRange(a,b){
 function finStatus(v){
  if(!v.brand)return ['Нет знака','muted'];
  if(!v.feasible)return ['Не успеваем','late'];
- if(v.cash<0&&v.stressCash<0)return ['Убыток','loss'];
- if(v.stressCash<0||v.cash<0)return ['Риск убытка','late'];
+ if(v.cash<0||v.profit<0)return ['Убыток','loss'];
+ if(v.stressCash<0||v.stressProfit<0)return ['Риск убытка','late'];
  return ['В плюсе','gain']
 }
 function finButton(key,label,val='',on=false){
@@ -106,8 +107,8 @@ function finFilter(v){
  if(finGroup!=='all'&&v.group!==finGroup&&v.key!=='mine')return false;
  if(!v.mats.some(m=>finMats.has(m)))return false;
  if(finStatusFilter==='ready'&&!v.feasible)return false;
- if(finStatusFilter==='gain'&&!(v.feasible&&v.stressCash>=0&&v.cash>=0))return false;
- if(finStatusFilter==='loss'&&!(v.cash<0||v.stressCash<0))return false;
+ if(finStatusFilter==='gain'&&finStatus(v)[1]!=='gain')return false;
+ if(finStatusFilter==='loss'&&!(v.feasible&&finStatus(v)[1]!=='gain'))return false;
  if(finStatusFilter==='late'&&v.feasible)return false;
  return true
 }
@@ -121,7 +122,7 @@ function finControls(compare,defs,chosen){
  ${compare?`<label class="field finSeries">Разобрать конкретный набор<select data-fin="series" id="finSeries">${finSelectOptions(defs,chosen.key)}</select></label>`:''}</div>
  <div class="finRange"><input id="finSlider" data-fin="slider" aria-label="Количество комплектов" type="range" min="1" max="${max}" step="1" value="${c.q}"><div class="between tiny"><span>1 комплект</span><span id="finSliderMax">${max} комплектов</span></div></div>
  <div class="pills">${[10,20,30,50,80,100,150].map(n=>finButton('lot',n+' шт.',n,c.q===n)).join('')}</div>
- ${compare?`<div class="finToggles"><label class="check"><input type="checkbox" data-fin="stock" ${!caseFromZero?'checked':''}> Использовать остатки со склада</label><label class="check"><input type="checkbox" data-fin="reserve" ${caseExtra?'checked':''}> Доп. закупка 10%</label></div>`:''}
+ <div class="finToggles"><label class="check"><input type="checkbox" data-fin="stock" ${!caseFromZero?'checked':''}> Использовать остатки со склада</label><label class="check"><input type="checkbox" data-fin="reserve" ${caseExtra?'checked':''}> Доп. закупка 10%</label></div>
  </section>`
 }
 function finSettings(compare){
@@ -136,24 +137,26 @@ function finSettings(compare){
  ${compare?'':`<h4>Объём каждой игрушки, мл (0 = из модели)</h4><div class="fields x3">${state.d.items.map((t,i)=>dataField('ml',(i+1)+' · '+roles[t.id%3],'piece'+i,t.ml)).join('')}</div>`}
  ${btn('resetRates','Сбросить параметры','','link','reload')}</div></details>`
 }
-function finStats(v){
+function finStats(v,secondary=false){
  const {e,cap,p}=v,[s,cls]=finStatus(v),remaining=v.stressCash;
- return `<section class="finFocus" id="finFocus">
- <div class="finChosen card"><div class="finThumb">${board(v.d,{lite:true})}</div><div><small>${esc(v.method)}</small><h2>${esc(v.key==='mine'?titleOf(v.d):v.title)}</h2><span class="finTag ${cls}">${s}</span><p class="tiny">Тираж ${e.q} компл. = ${e.q*3} игрушек · запуск ${e.qty} компл.</p><div class="buttons noPrint">${v.key==='mine'?nav('studio','Изменить набор','btn','edit'):`${finButton('adopt','В смету',v.key)}${finButton('construct','В конструктор',v.key)}`}</div></div></div>
- <div class="finMetrics">${metric('Себестоимость 1 комплекта',finFmt(e.unit,v.high/e.q),'Цена продажи '+rub(e.price),'main')}
+ const controls=v.key==='mine'?nav('studio','Изменить набор','btn','edit'):(v.feasible?finButton('adopt','В смету',v.key):'')+finButton('construct','В конструктор',v.key);
+ return `<section class="finFocus" id="${secondary?'finActual':'finFocus'}">
+ <div class="finChosen card"><div class="finThumb">${board(v.d,{lite:true})}</div><div><small>${esc(v.method)}</small><h2>${esc(v.key==='mine'?titleOf(v.d):v.title)}</h2><span class="finTag ${cls}">${s}</span><p class="tiny">Тираж ${e.q} компл. = ${e.q*3} игрушек · запуск ${e.qty} компл.</p><div class="buttons noPrint">${controls}</div></div></div>
+ ${!v.feasible?`<div class="card pad finBlocked"><h3>${!v.brand?'Нужен фирменный знак':'Запрошенный тираж не выполнить к 25 декабря'}</h3><div class="between"><div><p>Запрошено: <b>${e.q}</b> · максимум: <b>${cap} компл.</b> · цена заказа: <b>${rub(e.price)}</b>.</p><small>${!cap?'Нет доступных смен для выпуска даже одного комплекта при этих условиях.':'Нельзя рассчитывать прибыль на недоступный к сроку тираж.'}</small></div>${cap?finButton('lot','Рассчитать '+cap+' компл.',cap):''}</div></div>`:`<div class="finMetrics">${metric('Себестоимость 1 комплекта',finFmt(e.unit,v.high/e.q),'Цена продажи '+rub(e.price),'main')}
  ${metric('Результат после закупки',finSignedRange(v.stressCash,v.cash),'Вся партия · до налогов',colorsign(remaining))}
  ${metric('После закупки на 1 комплект',finSignedRange(v.stressCash/e.q,v.cash/e.q),'С учётом целых фасовок',colorsign(remaining))}
- ${metric('Максимум до 25.12',num(cap)+' компл.',v.feasible?'Готовность '+dateStr(p.by):'Не хватает '+p.missing+' смен',v.feasible?'positive':'negative')}</div>
- <div class="finSmallStats"><span>Выручка <b>${rub(e.revenue)}</b></span><span>Закупка <b>${finFmt(v.buy,v.buy*1.1)}</b></span><span>По расходу <b class="${colorsign(v.stressProfit)}">${finSignedRange(v.stressProfit,v.profit)}</b></span><span>Рекоменд. цена <b>${rub(v.recommend)}</b></span></div>
- ${!v.brand?info('Для согласования добавьте хотя бы один знак МЕДСИ.','warn'):!v.feasible?info('Эта партия не успевает к 25 декабря. Экономика показана для сравнения, не как обещание выпуска.','warn'):''}
+ ${metric('Максимум до 25.12',num(cap)+' компл.','Готовность '+dateStr(p.by),'positive')}</div>
+ <div class="finSmallStats"><span>Выручка <b>${rub(e.revenue)}</b></span><span>Закупка <b>${finFmt(v.buy,v.buy*1.1)}</b></span><span>По расходу <b class="${colorsign(v.stressProfit)}">${finSignedRange(v.stressProfit,v.profit)}</b></span><span>Цена предложения <b>${rub(v.recommend)}</b></span></div>
+ ${v.recommend>e.price?info('При цене '+rub(e.price)+' целевая экономика не обеспечена. Необходимая расчётная цена — '+rub(v.floor)+'.', 'warn'):''}`}
  </section>`
 }
 function finVal(v,which,stress){
  return which==='cost'?(stress?v.high/v.e.q:v.e.unit):which==='profit'?(stress?v.stressProfit:v.profit):(stress?v.stressCash:v.cash)
 }
 function finCurve(v,compare){
- const n=Math.max(30,v.e.q,Math.min(v.cap||30,200)),step=Math.max(1,Math.ceil(n/96));
- const qs=[...new Set([1,...Array.from({length:Math.ceil(n/step)},(_,i)=>Math.min(n,(i+1)*step)),v.e.q,...(v.cap&&v.cap<=n?[v.cap]:[])])].sort((a,b)=>a-b);
+ if(v.cap<1)return '';
+ const n=Math.max(2,Math.min(v.cap,Math.max(30,v.e.q,200))),step=Math.max(1,Math.ceil(n/96));
+ const qs=[...new Set([1,...Array.from({length:Math.ceil(n/step)},(_,i)=>Math.min(n,(i+1)*step)),Math.min(v.cap,v.e.q),...(v.cap&&v.cap<=n?[v.cap]:[])])].filter(q=>q<=v.cap).sort((a,b)=>a-b);
  const vals=qs.map(q=>{let x=finCalc(v,state,q,compare,false,false);return [q,finVal(x,finMeasure,false),finVal(x,finMeasure,true)]});
  const cost=finMeasure==='cost',ref=cost?v.e.price:0;
  const arr=vals.flatMap(x=>x.slice(1));arr.push(ref,finVal(v,finMeasure,true),finVal(v,finMeasure,false));
@@ -181,16 +184,16 @@ function finFilters(){
 }
 function finBars(rows){
  if(!rows.length)return info('Нет вариантов по выбранным фильтрам.');
- const scale=Math.max(1,...rows.map(v=>Math.abs(finVal(v,finMeasure,true))));
+ const scale=Math.max(1,...rows.filter(v=>v.feasible).map(v=>Math.abs(finVal(v,finMeasure,true))));
  return `<div class="card pad finBars"><h3>${finMeasure==='cost'?'Себестоимость за комплект':finMeasure==='profit'?'Результат по расходу за партию':'После закупки за партию'} · при росте затрат</h3>
  ${rows.map(v=>{
-  let z=finVal(v,finMeasure,true),p=Math.min(50,Math.abs(z)/scale*50),cl=finMeasure==='cost'?'cost':z<0?'loss':'gain';
-  return `<button type="button" class="finBarRow ${v.key===caseKey?'selected':''} ${!v.feasible?'unready':''}" data-fin="choose" data-value="${v.key}" aria-label="${esc(v.title+' '+rub(z)+' '+finStatus(v)[0])}"><span>${esc(v.title)}<small>${!v.feasible?'Не успеваем':v.key==='mine'?'Текущий состав':''}</small></span><span class="finTrack"><i class="${cl}" style="left:${z<0?50-p:50}%;width:${p}%"></i></span><b class="${finMeasure==='cost'?'':colorsign(z)}">${finMeasure==='cost'?rub(z):finSigned(z)}</b></button>`
- }).join('')}<small>Нажмите на строку для разбора. Бледные полосы — расчёт вне срока.</small></div>`
+  let z=v.feasible?finVal(v,finMeasure,true):0,p=Math.min(50,Math.abs(z)/scale*50),cl=finMeasure==='cost'?'cost':z<0?'loss':'gain';
+  return `<button type="button" class="finBarRow ${v.key===caseKey?'selected':''} ${!v.feasible?'unready':''}" data-fin="choose" data-value="${v.key}" aria-label="${esc(v.title+' '+rub(z)+' '+finStatus(v)[0])}"><span>${esc(v.title)}<small>${!v.feasible?'Максимум '+v.cap+' компл.':v.key==='mine'?'Текущий состав':''}</small></span><span class="finTrack"><i class="${cl}" style="left:${z<0?50-p:50}%;width:${p}%"></i></span><b class="${finMeasure==='cost'?'':colorsign(z)}">${!v.feasible?'—':finMeasure==='cost'?rub(z):finSigned(z)}</b></button>`
+ }).join('')}<small>Нажмите на строку для разбора. Без полосы — тираж не успевает к сроку.</small></div>`
 }
 function finTable(rows,selected){
  return `<div class="finTable"><div class="finTableHead"><span>Серия / технология</span><span>Себест. 1 компл.</span><span>По расходу, партия</span><span>После закупки, партия</span><span>После закупки, 1 компл.</span><span>До 25.12</span></div>${rows.map(v=>{
-  let [s,cls]=finStatus(v),q=v.e.q;return `<button type="button" class="finTableRow ${selected===v.key?'selected':''}" data-fin="choose" data-value="${v.key}"><span class="finName"><b>${esc(v.title)}</b><small>${esc(v.method)}</small><span class="finTag ${cls}">${s}</span></span><span data-label="Себестоимость / комплект">${finFmt(v.e.unit,v.high/q)}</span><span data-label="По расходу / партия" class="${colorsign(v.stressProfit)}">${finSignedRange(v.stressProfit,v.profit)}</span><span data-label="После закупки / партия" class="${colorsign(v.stressCash)}"><b>${finSignedRange(v.stressCash,v.cash)}</b></span><span data-label="После закупки / комплект" class="${colorsign(v.stressCash)}">${finSignedRange(v.stressCash/q,v.cash/q)}</span><span data-label="Предел к сроку"><b>${v.cap} компл.</b><small>${v.feasible?'до '+dateStr(v.p.by):'выше предела'}</small></span></button>`
+  let [s,cls]=finStatus(v),q=v.e.q;return `<button type="button" class="finTableRow ${selected===v.key?'selected':''}" data-fin="choose" data-value="${v.key}"><span class="finName"><b>${esc(v.title)}</b><small>${esc(v.method)}</small><span class="finTag ${cls}">${s}</span></span><span data-label="Себестоимость / комплект">${v.feasible?finFmt(v.e.unit,v.high/q):'—'}</span><span data-label="По расходу / партия" class="${colorsign(v.stressProfit)}">${v.feasible?finSignedRange(v.stressProfit,v.profit):'—'}</span><span data-label="После закупки / партия" class="${colorsign(v.stressCash)}"><b>${v.feasible?finSignedRange(v.stressCash,v.cash):'—'}</b></span><span data-label="После закупки / комплект" class="${colorsign(v.stressCash)}">${v.feasible?finSignedRange(v.stressCash/q,v.cash/q):'—'}</span><span data-label="Предел к сроку"><b>${v.cap} компл.</b><small>${v.feasible?'до '+dateStr(v.p.by):'выше предела'}</small></span></button>`
  }).join('')}</div>`
 }
 function finBreakdown(v,compare){
@@ -198,35 +201,36 @@ function finBreakdown(v,compare){
  const costLines=[['Материалы и упаковка',e.raw],['Мастер-модели / подготовка',e.one],['Сборка и отделка',e.labor],['Станки',e.machine],['Резерв и прочие',e.buffer+e.addCost]];
  let total=e.cost;
  return `<div class="grid2 space finBreak"><div class="card pad"><h3>Структура себестоимости</h3><div class="finStackBar">${costLines.map(([l,z],i)=>`<i style="width:${total?z/total*100:0}%;background:${['#7388bd','#b0b9d9','#4c4bff','#91c4c5','#d3b59c'][i]}" title="${esc(l+' '+rub(z))}"></i>`).join('')}</div>${costLines.map(([l,z])=>line(l,rub(z))).join('')}${line('Итого на партию',rub(total))}${e.casts?line('Сырьё для оснастки (включено)',rub(sum(e.rows.filter(r=>['tin','resin','petg'].includes(r.k)),'used'))):''}</div>
- <div class="card pad"><h3>Окупаемость и срок</h3>${line('Себестоимость / компл.',finFmt(e.unit,v.high/e.q))}${line('Цена без убытка с закупкой',rub(guidePrice((e.revenue-v.stressCash)/e.q,0)))}${line('Цена при марже '+v.w.cfg.target+'%',rub(v.recommend))}${line('Продать для окупаемости',need===null?'—':need+' из '+e.q+' компл.')}${line('Первый безубыточный тираж в срок',breakEven?breakEven+' компл.':'Нет')}${line('Подготовка + выпуск',v.p.total+' из '+v.p.days+' смен')}${line('Узкое место',v.p.limit)}
+ <div class="card pad"><h3>Окупаемость и срок</h3>${line('Себестоимость / компл.',finFmt(e.unit,v.high/e.q))}${line('Цена без убытка с закупкой',rub(guidePrice((e.revenue-v.stressCash)/e.q,0)))}${line('Расчётный порог · маржа '+v.w.cfg.target+'%',rub(v.floor))}${line('Рекомендуемая продажа',rub(v.recommend))}${line('Продать для окупаемости',need===null?'—':need+' из '+e.q+' компл.')}${line('Первый безубыточный тираж в срок',breakEven?breakEven+' компл.':'Нет')}${line('Подготовка + выпуск',v.p.total+' из '+v.p.days+' смен')}${line('Узкое место',v.p.limit)}
  <div class="dateGrid">${shifts(v.w.cfg).map((d,i)=>`<div class="day ${i<v.p.first?'pre':i<v.p.total?'run':'rest'}">${dateStr(d)}<small>${i<v.p.first?'проба':i<v.p.total?'выпуск':'резерв'}</small></div>`).join('')}</div><p class="tiny">Целые фасовки, труд и станки учтены. Налоги и доставка — в «Прочих». Рост затрат: сырьё +10%, труд и станки +15%.</p></div></div>`
 }
 function finLotTable(v,compare){
  const lots=[...new Set([5,10,20,30,50,80,100,150,v.e.q,...(v.cap?[v.cap]:[])])].sort((a,b)=>a-b);
- return `<details class="card space" data-fold="finLots"><summary>Таблица по тиражам · ${esc(v.title)}</summary><div class="pad"><div class="tableBox"><table><thead><tr><th>Комплектов</th><th>Себестоимость / шт.</th><th>Закупка</th><th>По расходу</th><th>После закупки</th><th>Срок</th></tr></thead><tbody>${lots.map(n=>{let x=finCalc(v,state,n,compare,false,false);return `<tr><td>${finButton('lot',n+' компл.',n,n===v.e.q)}</td><td>${finFmt(x.e.unit,x.high/n)}</td><td>${rub(x.buy)}</td><td class="${colorsign(x.stressProfit)}">${finSignedRange(x.stressProfit,x.profit)}</td><td class="${colorsign(x.stressCash)}">${finSignedRange(x.stressCash,x.cash)}</td><td>${x.feasible?dateStr(x.p.by):'Не успеваем'}</td></tr>`}).join('')}</tbody></table></div></div></details>`
+ return `<details class="card space" data-fold="finLots"><summary>Таблица по тиражам · ${esc(v.title)}</summary><div class="pad"><div class="tableBox"><table><thead><tr><th>Комплектов</th><th>Себестоимость / шт.</th><th>Закупка</th><th>По расходу</th><th>После закупки</th><th>Срок</th></tr></thead><tbody>${lots.map(n=>{let x=finCalc(v,state,n,compare,false,false);return `<tr><td>${finButton('lot',n+' компл.',n,n===v.e.q)}</td><td>${x.feasible?finFmt(x.e.unit,x.high/n):'—'}</td><td>${x.feasible?rub(x.buy):'—'}</td><td class="${colorsign(x.stressProfit)}">${x.feasible?finSignedRange(x.stressProfit,x.profit):'—'}</td><td class="${colorsign(x.stressCash)}">${x.feasible?finSignedRange(x.stressCash,x.cash):'—'}</td><td>${x.feasible?dateStr(x.p.by):'Не успеваем'}</td></tr>`}).join('')}</tbody></table></div></div></details>`
 }
 function finCastTable(defs){
  const ref=defs.find(v=>v.key==='epoxy'),c=state.cfg;
- return `<details class="card space" data-fold="finCast"><summary>Эпоксидка: сколько форм и какой цикл</summary><div class="pad stack"><p class="small">Три литых мотива. ${c.copies} гнёзд на мотив = ${c.copies*3} гнёзд всего. Мастер-модели, опалубки, силикон, проба и финиш включены.</p><div class="tableBox"><table><thead><tr><th>Гнёзд / мотив</th><th>Цикл, ч</th><th>Предел к сроку</th><th>Себестоимость при ${c.q} компл.</th><th>После закупки при ${c.q} компл.</th></tr></thead><tbody>${[...new Set([3,6,12,c.copies])].sort((a,b)=>a-b).flatMap(k=>[24,36,72].map(h=>{
- let st={...state,cfg:{...c,copies:k,epoxyCycle:h}},v=finCalc(ref,st,c.q,true);
- return `<tr><td>${k}</td><td>${h}${h===24&&!finCureConfirmed?'*':''}</td><td>${v.cap} компл.</td><td>${finFmt(v.e.unit,v.high/c.q)}</td><td class="${colorsign(v.stressCash)}">${finSignedRange(v.stressCash,v.cash)}</td></tr>`
+ return `<details class="card space" data-fold="finCast"><summary>Эпоксидка: сколько форм и какой цикл</summary><div class="pad stack"><p class="small">Три литых мотива. ${c.copies} гнёзд на мотив = ${c.copies*3} гнёзд всего. Мастер-модели, опалубки, силикон, проба и финиш включены.</p><div class="tableBox"><table><thead><tr><th>Гнёзд / мотив</th><th>Цикл, ч</th><th>Предел к сроку</th><th>Себестоимость / комплект</th><th>После закупки за партию</th></tr></thead><tbody>${[...new Set([3,6,12,c.copies])].sort((a,b)=>a-b).flatMap(k=>[24,36,72].map(h=>{
+ let st={...state,cfg:{...c,copies:k,epoxyCycle:h}},v=finCalc(ref,st,c.q,true);if(v.cap>0&&!v.feasible)v=finCalc(ref,st,v.cap,true);
+ return `<tr><td>${k}</td><td>${h}${h===24&&!finCureConfirmed?'*':''}</td><td>${v.cap} компл.</td><td>${v.feasible?finFmt(v.e.unit,v.high/v.e.q)+' · '+v.e.q+' шт.':'—'}</td><td class="${colorsign(v.stressCash)}">${v.feasible?finSignedRange(v.stressCash,v.cash):'—'}</td></tr>`
  })).join('')}</tbody></table></div><p class="tiny">* Без подтверждения пробой срок для 24 ч также считается с минимумом 36 ч. Все строки — отдельные альтернативы, их пределы нельзя складывать.</p></div></details>`
 }
 function finPurchase(v,compare){
- if(!compare)return `<details class="card space" data-fold="finBuy"><summary>Материалы, цены, остатки склада и закупка · ${rub(v.buy)}</summary><div class="pad">${ingredients(v.e,false)}</div></details>`;
+ if(!compare)return `<details class="card space" data-fold="finBuy"><summary>Материалы, цены, остатки склада и закупка · ${rub(v.buy)}</summary><div class="pad">${ingredients({...v.e,buy:v.buy,rows:v.rows.map(r=>({...r,buy:r.spend,left:r.remain}))},false)}</div></details>`;
  return `<details class="card space" data-fold="finBuy"><summary>Список закупки для выбранного набора · ${rub(v.buy)}</summary><div class="pad"><div class="tableBox"><table><thead><tr><th>Материал</th><th>Нужно</th><th>Купить упаковок</th><th>Сумма</th><th>Остаток</th></tr></thead><tbody>${v.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${num(r.amount,2)} ${r.unit}</td><td>${r.count} × ${num(r.pack,2)} ${r.unit}</td><td>${rub(r.spend)}</td><td>${num(r.remain,2)} ${r.unit}</td></tr>`).join('')}</tbody></table></div><div class="buttons mt">${finButton('adopt','Перенести в смету',v.key)}</div></div></details>`
 }
 function finMain(compare,defs,chosen){
  const q=state.cfg.q;
  const selected=finCalc(chosen,state,q,compare,!compare);
- let html=finStats(selected)+finCurve(selected,compare);
+ let detail=selected.feasible?selected:selected.cap>0?finCalc(chosen,state,selected.cap,compare,false):null;
+ let html=finStats(selected)+(detail?(detail!==selected?sub('Реальный максимум · '+detail.e.q+' компл.')+finStats(detail,true):'')+finCurve(detail,compare):'');
  if(compare){
   const all=defs.map(r=>finCalc(r,state,q,true)),rows=all.filter(finFilter);
   rows.sort((a,b)=>(b.feasible-a.feasible)||(b.stressCash-a.stressCash));
   html+=sub('Сравнение при '+q+' комплектах')+finFilters()+finBars(rows)+`<details class="card space" data-fold="finExact"><summary>Точные суммы: ${rows.length} вариантов</summary><div class="pad">${finTable(rows,chosen.key)}</div></details>`+finCastTable(defs)
  }
- html+=finBreakdown(selected,compare)+finPurchase(selected,compare)+finLotTable(selected,compare);
- if(!compare)html+=joint(false)+`<div class="buttons mt noPrint">${nav('supplies','Материалы и магазины','btn','arrow')}${nav('pack','Упаковка','btn','arrow')}${nav('heart','Сквиш','btn','arrow')}</div>`;
+ if(detail)html+=finBreakdown(detail,compare)+finPurchase(detail,compare||detail!==selected)+finLotTable(detail,compare);
+ if(!compare)html+=(selected.feasible?joint(false):'')+`<div class="buttons mt noPrint">${nav('supplies','Материалы и магазины','btn','arrow')}${nav('pack','Упаковка','btn','arrow')}${nav('heart','Сквиш','btn','arrow')}</div>`;
  else html+=`<details class="card space" data-fold="finMarket"><summary>Цены аналогичных наборов на рынке</summary><div class="pad">${caseMarkets()}</div></details>`;
  return html
 }
@@ -236,7 +240,7 @@ function financePage(compare){
  return `<div class="finPage">${intro(compare?'Экономика коллекции':'Смета тиража',compare?'Сравнение всех материалов при одинаковом количестве.':'Ваш текущий комплект · три игрушки и упаковка.',tools+btn('print','Печать',0,'btn','print'))}
  <div class="finTopNote">Срок выдачи: <b>25 декабря 2026</b> · Производство до 24.12 · Все результаты до налогов</div>
  ${finControls(compare,defs,chosen)}${finSettings(compare)}<div id="finResults">${finMain(compare,defs,chosen)}</div>
- <details class="card space" data-fold="finRules"><summary>Как считаем</summary><div class="pad stack"><p>«По расходу» учитывает только израсходованную часть материалов. «После закупки» учитывает полные упаковки, запас на складе, работу, подготовку, оборудование и резерв. Остаток сырья сохраняется. Рекомендуемая цена покрывает закупку и заданную маржу по себестоимости.</p><p>Число «Максимум до 25.12» — расчётный предел готовых комплектов при заданных сменах, оборудовании, браке и времени на пробы; не количество в заказе. Предел рассчитан с +15% времени. Предложения, превышающие предел, остаются видны, но не рекомендуются к этому сроку.</p><p>Нормы, ставки и цены ориентировочные. Для тонкой эпоксидки срок зависит от пробы; поставки и реальную доступность станков необходимо подтвердить. Смета учитывает остатки по введённым значениям, а сравнение может использовать сценарий закупки с нуля.</p></div></details></div>`
+ <details class="card space" data-fold="finRules"><summary>Как считаем</summary><div class="pad stack"><p>«По расходу» учитывает только израсходованную часть материалов. «После закупки» учитывает полные упаковки, запас на складе, работу, подготовку, оборудование и резерв. Остаток сырья сохраняется. Рекомендуемая цена покрывает закупку и заданную маржу по себестоимости.</p><p>Число «Максимум до 25.12» — расчётный предел готовых комплектов при заданных сменах, оборудовании, браке и времени на пробы; не количество в заказе. Предел рассчитан с +15% времени. Для недоступного тиража цена не публикуется. При наличии доступного выпуска показана отдельная смета на его максимум.</p><p>Нормы, ставки и цены ориентировочные. Для тонкой эпоксидки срок зависит от пробы; поставки и реальную доступность станков необходимо подтвердить. Смета учитывает остатки по введённым значениям, а сравнение может использовать сценарий закупки с нуля.</p></div></details></div>`
 }
 function finRefresh(){
  if(!['cost','case'].includes(page)||!$('finResults'))return;
@@ -255,14 +259,15 @@ function finExport(){
  const q=state.cfg.q,defs=finRunDefs(state);
  let rows=[['МЕДСИ — экономика','Срок до 25.12.2026'],['Цена',state.cfg.price,'Склад',caseFromZero?'С нуля':'С учётом остатков','Доп. закупка, %',caseExtra],['Серия','Материал','Комплектов','Игрушек','Себестоимость за комплект','Стресс-себестоимость','Результат по расходу','Стресс по расходу','Закупка фасовок','После закупки','Стресс после закупки','На комплект после закупки','Стресс на комплект','Рекомендуемая цена','Предел до срока','Статус','Готовность']];
  for(const d of defs)for(const n of [...new Set([10,20,30,50,80,100,150,q])]){
-  const v=finCalc(d,state,n,true);rows.push([d.title,d.method,n,n*3,v.e.unit,v.high/n,v.profit,v.stressProfit,v.buy,v.cash,v.stressCash,v.cash/n,v.stressCash/n,v.recommend,v.cap,finStatus(v)[0],v.feasible?v.p.by:'Не успеваем'])
+  const v=finCalc(d,state,n,true);rows.push([d.title,d.method,n,n*3,...(v.feasible?[v.e.unit,v.high/n,v.profit,v.stressProfit,v.buy,v.cash,v.stressCash,v.cash/n,v.stressCash/n,v.recommend]:Array(10).fill('—')),v.cap,finStatus(v)[0],v.feasible?v.p.by:'Не успеваем'])
  }
  saveFile('MEDSI_Экономика.csv','\ufeff'+rows.map(r=>r.map(x=>typeof x==='number'?String(+x.toFixed(2)).replace('.',','):'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
 function finSetQty(n){n=clamp(Math.round(n),1,5000);if(n!==state.cfg.q){state.cfg.q=n;forget()}}
 function finAdopt(key,to){
  const r=finRunDefs(state).find(d=>d.key===key);if(!r)return;
- remember();state.d=copy(r.d);slot=0;modelThickness=0;relief=-1;forget();persist();navigate(to);toast('Состав и тираж перенесены')
+ const v=finCalc(r,state,state.cfg.q,true);if(to==='cost'&&!v.feasible){if(!v.cap){toast('Нет доступного тиража');return}if(!confirm('Перенести доступный тираж '+v.cap+' компл. вместо '+state.cfg.q+'?'))return}
+ remember();state.d=copy(r.d);if(to==='cost'&&!v.feasible)state.cfg.q=v.cap;slot=0;modelThickness=0;relief=-1;forget();persist();navigate(to);toast('Состав и тираж перенесены')
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-fin]');if(!b||!['cost','case'].includes(page))return;
@@ -292,5 +297,26 @@ document.addEventListener('change',e=>{
  if(k==='stock')caseFromZero=!a.checked;
  if(k==='reserve')caseExtra=a.checked?10:0;
  if(k==='cure'){finCureConfirmed=a.checked;finCaps.clear()}
- finRefresh()
+ saveFinSettings();finRefresh()
 });
+
+
+function finCard(run,st=state,compare=true){
+ const requested=finCalc(run,st,st.cfg.q,compare,!compare),v=requested.feasible?requested:requested.cap?finCalc(run,st,requested.cap,compare,false):null;
+ const [status,cls]=finStatus(requested);
+ return {requested,v,status,cls};
+}
+function finQuoteHTML(q){
+ const {requested:r,v,status,cls}=q;
+ return `<small class="quote"><span class="finTag ${cls}">${status}</span>
+ ${!r.feasible?`<span>До 25.12: <b>${r.cap} компл.</b></span>`:''}
+ ${v?`<span>${r.feasible?'Себестоимость':'Себест. при '+v.e.q+' шт.'} <b>${finFmt(v.e.unit,v.high/v.e.q)}</b></span>${!r.feasible?`<span class="finTag ${finStatus(v)[1]}">${finStatus(v)[0]} при ${v.e.q} шт.</span>`:''}<span>После закупки/компл. <b class="${colorsign(v.stressCash)}">${finSignedRange(v.stressCash/v.e.q,v.cash/v.e.q)}</b></span><span>Цена предложения <b>${rub(v.recommend)}</b></span>`:''}</small>`
+}
+function finExportCurrent(){
+ const run=finRunDefs(state)[0],v=finCalc(run,state,state.cfg.q,false,true);
+ if(!v.feasible){toast('Выберите доступный тираж для выгрузки');return}
+ let rows=[['МЕДСИ',titleOf(v.d)],['Комплектов',v.e.q],['Продажа',v.e.price],['Склад',caseFromZero?'С нуля':'Со склада'],['Себестоимость',v.e.unit,v.high/v.e.q],['После закупки на партию',v.stressCash,v.cash],['Рекомендованная продажа',v.recommend],['Предел к 25.12',v.cap],['Материал','Ед.','Потребность','Купить упаковок','Цена упаковки','Закупка','Остаток'],...v.rows.map(r=>[r.name,r.unit,r.amount,r.count,r.price,r.spend,r.remain])];
+ saveFile('MEDSI_Смета.csv','\ufeff'+rows.map(r=>r.map(x=>typeof x==='number'?String(+x.toFixed(2)).replace('.',','):'"'+String(x).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');
+}
+
+function finMaterials(st=state){const v=finCalc(finRunDefs(st)[0],st,st.cfg.q,false,true);return {...v.e,buy:v.buy,rows:v.rows.map(r=>({...r,buy:r.spend,left:r.remain}))}}

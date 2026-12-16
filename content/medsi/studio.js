@@ -85,7 +85,7 @@ const range=(k,title,v,min,max)=>`<label class="range"><span class="between"><sp
 const metric=(t,v,n='',clr='')=>`<div class="card metric ${clr}"><small>${t}</small><b>${v}</b><small>${n}</small></div>`;
 const line=(t,v)=>`<div class="unitline"><span>${t}</span><b>${v}</b></div>`;
 const info=(t,kind='info')=>t?`<div class="${kind}">${t}</div>`:'';
-const photo=(path,alt,cls='')=>`<img class="${cls}" loading="lazy" src="img/${path}.webp" alt="${esc(alt)}">`;
+const photo=(path,alt,cls='')=>`<img class="${cls}" loading="eager" decoding="async" src="${refThumbs[path]||'img/'+path+'.webp'}" alt="${esc(alt)}">`;
 const dateStr=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
 function navigate(p,reset=true){
  if(!Object.hasOwn(pages,p))return;
@@ -110,7 +110,7 @@ function collection(){
  return `<div class="strip noPrint">${ids.map(n=>tab('series',photo(series[n].img,series[n].title)+series[n].title,n,!isMix(d)&&d.series===n,'thumb')).join('')}${btn('collection','Все '+series.length,'','allSeries','grid')}</div>`
 }
 function gallery(){
- dialog('Коллекция · '+series.length+' серии',`<div class="toolsRow"><p class="small">Нажмите на образец, чтобы открыть его в конструкторе. Цены указаны за комплект при тираже ${state.cfg.q} шт.</p></div><div class="gallery">${[...series.slice(12),...series.slice(0,12)].map(({title,img,i})=>tab('series',photo(img,title)+`<div><strong>${pad(i+1)} · ${title}</strong><small>${[...new Set(makeSet(i).items.map(t=>materials[t.mat][0]))].join(' / ')}</small>${seriesQuote(i)}</div>`,i,state.d.series===i&&!isMix(state.d),'previewCard')).join('')}</div>`)
+ dialog('Коллекция · '+series.length+' серии',`<div class="toolsRow"><p class="small">Нажмите на образец, чтобы открыть его в конструкторе. Продажа ${rub(state.cfg.price)}/компл. · запрошено ${state.cfg.q} шт. · ${caseFromZero?'закупка с нуля':'со склада'} · до 25.12. Для недоступных тиражей цены рассчитаны только на достижимый максимум.</p></div><div class="gallery">${[...series.slice(12),...series.slice(0,12)].map(({title,img,i})=>tab('series',photo(img,title)+`<div><strong>${pad(i+1)} · ${title}</strong><small>${[...new Set(makeSet(i).items.map(t=>materials[t.mat][0]))].join(' / ')}</small>${seriesQuote(i)}</div>`,i,state.d.series===i&&!isMix(state.d),'previewCard')).join('')}</div>`)
 }
 function library(){
  dialog('Выбор игрушки',`<div class="toolsRow"><div class="pills">${['Все '+series.length*3,'Козы','Сердца','Медальоны'].map((l,i)=>tab('libraryType',l,i-1,libraryType===i-1)).join('')}</div>${chk('keep','Сохранить мои цвета',window.keepColors||false,'ui')}</div><div class="grid5">${series.flatMap(({i,title})=>makeSet(i).items.filter(t=>libraryType<0||t.id%3===libraryType).map(t=>tab('piece',`<div class="obj" style="background:${makeSet(i).tray}">${mini(t,false)}</div><div><b>${roles[t.id%3]}</b><small>${pad(i+1)} · ${title}</small></div>`,t.id,state.d.items[slot].id===t.id,'piece'))).join('')}</div>`)
@@ -177,12 +177,16 @@ function editorPanel(){
  </aside>`
 }
 function seriesQuote(i){
- const e=estimate({...state,d:makeSet(i)},false,0,true);
- return `<small class="quote">Себестоимость ${rub(e.unit)}<br>По смете ${rub(e.recommended)}</small>`
+ const run=finRunDefs(state).find(r=>r.key===String(i));
+ return finQuoteHTML(finCard(run));
 }
 function miniPrice(){
- const e=estimate(state);
- return `<div class="priceLine"><div><small>Себестоимость</small><b>${rub(e.unit)}</b></div><div><small title="С учётом закупки целых упаковок и роста затрат. Округление вверх до 10 ₽.">Рекомендация · ${num(e.target,1)}%</small><b>${rub(e.recommended)}</b></div><div><small>Ваша цена</small><b class="${colorsign(e.profit)}">${rub(e.price)}</b></div>${nav('cost','Смета · '+num(e.q)+' шт.','link','arrow')}</div>`
+ const q=finCard(finRunDefs(state)[0],state,false),r=q.requested,v=q.v;
+ return `<div class="priceLine ${!r.feasible?'notReady':''}">
+ ${!r.feasible?`<div class="quoteAlert"><span class="finTag ${q.cls}">${q.status}</span> Запрошено ${r.e.q} · максимум до 25.12 — ${r.cap} компл.</div>`:''}
+ ${v?`<div><small>Себестоимость${r.feasible?'':' · '+v.e.q+' шт.'}</small><b>${finFmt(v.e.unit,v.high/v.e.q)}</b></div><div><small>Рекоменд. продажа</small><b>${rub(v.recommend)}</b></div>`:''}
+ <div><small>Ваша цена</small><b>${rub(r.e.price)}</b></div>${nav('cost','Смета · '+r.e.q+' шт.','link','arrow')}
+ ${v?`<div class="quoteAlert"><span class="finTag ${finStatus(v)[1]}">${finStatus(v)[0]}</span> После закупки на комплект: <b class="${colorsign(v.stressCash)}">${finSignedRange(v.stressCash/v.e.q,v.cash/v.e.q)}</b> · ${caseFromZero?'с нуля':'со склада'}</div>`:''}</div>`
 }
 function samplePanel(d,ed){
  let i=d.items[slot].id/3|0,choice=series[i],t=d.items[slot];
@@ -207,8 +211,8 @@ function qtybar(sq){
 const colorsign=v=>v>=0?'positive':'negative';
 function money(f,sq){
  let {e,p,max,start}=f;
- return `<div class="card priceCalc space"><div>${dataField(sq?'ps':'price','Ваша цена, ₽')}</div><div>${dataField(sq?'targetSq':'target','Целевая маржа, %')}</div><div class="reco"><small>Рекомендуемая цена</small><b>${rub(e.recommended)}</b></div>${btn('acceptPrice','Применить',+sq,'btn soft','check')}</div>
- <details class="priceInfo"><summary>Как посчитана цена</summary><p>Себестоимость / (1 − маржа / 100), с округлением вверх до 10 ₽. Целевая маржа по умолчанию 35%. Это расчёт по затратам до налогов. Доставку, комиссии и другие расходы добавьте в «Прочие на тираж». Нажмите «Применить», чтобы изменить свою цену.</p></details>
+ return `<div class="card priceCalc space"><div>${dataField(sq?'ps':'price','Ваша цена, ₽')}</div><div>${dataField(sq?'targetSq':'target','Целевая маржа, %')}</div><div class="reco"><small>Рекомендуемая цена</small><b>${p.ok?rub(e.recommended):'Не успевает'}</b></div>${p.ok?btn('acceptPrice','Применить',+sq,'btn soft','check'):''}</div>
+ <details class="priceInfo"><summary>Как посчитана цена</summary><p>Цена не ниже заданной цены продажи. Покрывает полные фасовки и целевую маржу по себестоимости с ростом затрат: материалы +10%, труд и станки +15%; округление вверх до 10 ₽. Это расчёт до налогов. Доставку, комиссии и другие расходы добавьте в «Прочие на тираж». Нажмите «Применить», чтобы изменить свою цену.</p></details>
  <div class="grid4 space">${metric('Себестоимость',rub(e.unit),'Весь тираж '+rub(e.cost),'main')}${metric('Остаток с тиража',rub(e.profit),e.price?num(e.margin,1)+'% до налогов':'Цена не задана',colorsign(e.profit))}
  ${metric('Закупка сейчас',rub(e.buy),'Целыми фасовками')}${metric('За рабочий период',num(max)+' шт.',p.ok?'Готовность '+dateStr(p.by):'Не хватает смен · '+p.missing,p.ok?'positive':'negative')}</div>
  <div class="mt">${info(`${start?'Первый тираж, покрывающий затраты по расходу, — <b>'+start+' шт.</b>':'При этих параметрах за доступное время окупаемой партии нет.'} Если купить всё с учётом запасов, после расходов останется <b>${rub(e.cash)}</b>. Остатки материалов сохраняются для следующей партии.`,e.cash<0||!start?'warn':'info')}</div>`
@@ -244,7 +248,7 @@ function economy(sq){
  if(!rows.includes(q))rows.push(q);rows.sort((a,b)=>a-b);
  return `<details data-fold="batches" class="card space" open><summary>Сравнить тиражи</summary><div class="pad"><div class="tableBox"><table><thead><tr><th>Тираж</th><th>Себестоимость</th><th>Рекомендация</th><th>Ваша цена</th><th>Закупка</th><th>Остаток</th><th>С учётом закупки</th><th>Готовность</th></tr></thead><tbody>${rows.map(n=>{
  let e=estimate(state,sq,n,true),p=plan(state,sq,n,e);
- return `<tr class="${q===n?'active':''}"><td>${btn(sq?'qs':'q',n+' шт.',n,'link')}</td><td>${rub(e.unit)}</td><td>${rub(e.recommended)}</td><td>${rub(e.price)}</td><td>${rub(e.buy)}</td><td class="${colorsign(e.profit)}">${rub(e.profit)}</td><td class="${colorsign(e.cash)}">${rub(e.cash)}</td><td class="${p.ok?'positive':'negative'}">${p.ok?dateStr(p.by):'ещё '+p.missing+' см.'}</td></tr>`
+ return `<tr class="${q===n?'active':''}"><td>${btn(sq?'qs':'q',n+' шт.',n,'link')}</td><td>${rub(e.unit)}</td><td>${p.ok?rub(e.recommended):'—'}</td><td>${rub(e.price)}</td><td>${rub(e.buy)}</td><td class="${colorsign(e.profit)}">${rub(e.profit)}</td><td class="${colorsign(e.cash)}">${rub(e.cash)}</td><td class="${p.ok?'positive':'negative'}">${p.ok?dateStr(p.by):'ещё '+p.missing+' см.'}</td></tr>`
  }).join('')}</tbody></table></div><p class="tiny mt">Нажмите на тираж для пересчёта. Сравнение и точка окупаемости используют автоматический расход, даже если вы вручную ввели литры для текущей закупки.</p></div></details>`
 }
 function ratesTable(rows,sq){
@@ -324,7 +328,7 @@ const routes={
  ['Доведите поверхность','Вымойте и досветите по паспорту смолы. Уберите следы опор, отшлифуйте, нанесите проверенное покрытие. Молд воспроизведёт каждую царапину.'],
  ['Напечатайте опалубку','FDM, PETG. Сделайте съёмную стенку и дно. Закрепите позитив, проверьте герметичность, оцените объём как полость минус мастер.'],
  ['Отлейте отрицательную форму','Проверьте застывание на контрольном участке. Отмерьте оловянный силикон по инструкции именно к выбранной системе. Для Силифлекс 20 указан интервал 4–6 ч при 23 °C. Не смешивайте этот инвентарь со сквишами.'],
- ['Отлейте и выдержите пробу','Один замес одного оттенка. Сравните пробы толщиной 3 и 4 мм при дневном свете. Для Artline Crystal Epoxy заложено 24 ч на оборот формы. Проверьте выемку и срок до упаковки по паспорту.'],
+ ['Отлейте и выдержите пробу','Один замес одного оттенка. Сравните пробы толщиной 3 и 4 мм при дневном свете. Без подтверждённой пробы планируем минимум 36 ч на оборот формы; для тонких отливок возможен более долгий цикл. Проверьте выемку и срок до упаковки по паспорту.'],
  ['Запустите партию','Проверьте пузырьки на буквах, цвет торца и проходимость ушка. Измерьте расход, цикл и ручное время. Дождитесь полной прочности перед сборкой.']
  ]
 };
@@ -332,7 +336,7 @@ function route(m){
  return `<details class="card space" data-fold="route${m}" open><summary>${materials[m][0]} · ${materials[m][1]}</summary><div class="pad">${steps(routes[m])}${m==='epoxy'?`<div class="row mt">${ext(sources.tininfo,'Силифлекс 20')}${ext(sources.epoxyinfo,'Artline')}${ext(sources.test,'Проверка совместимости')}</div>`:''}</div></details>`
 }
 function materialsPage(){
- let sq=matsMode===1,jointMode=matsMode===3,d=state.d,c=state.cfg,e=estimate(state,sq),both=combine(state);
+ let sq=matsMode===1,jointMode=matsMode===3,d=state.d,c=state.cfg,e=sq?estimate(state,true):finMaterials(),both=combine(state);
  let rows=jointMode?both.combined:matsMode===2?e.rows.filter(r=>packKeys.includes(r.k)):e.rows;
  let left=rows.filter(r=>r.count&&!c.marked[r.key]),done=rows.filter(r=>c.marked[r.key]).length;
  let table=stockFilter?left:rows;
@@ -354,7 +358,7 @@ function materialsPage(){
  <div class="space">${info('Перед началом проверьте паспорта безопасности и инструкции к выбранным составам. Нужны подходящие средства защиты, вентиляция, весы, чистые инструменты и отдельная зона для силикона сквишей. Новые сочетания всегда проверяйте на малой пробе.')}</div>`
 }
 function packagePage(){
- let d=state.d,e=estimate(state),rows=e.rows.filter(r=>packKeys.includes(r.k)),t=d.items[2],sample=setPositions(d);
+ let d=state.d,e=finMaterials(),rows=e.rows.filter(r=>packKeys.includes(r.k)),t=d.items[2],sample=setPositions(d);
  return intro('Упаковка','Готовый белый короб 200 × 100 × 30 мм. Нанесение по желанию.',btn('temp','Вкладыш',1,'btn','download')+btn('lid','Печать 1:1',0,'btn primary','download'))+
  `<div class="quick wrapPack"><div><div class="stage"><div class="top"><strong>${packs[d.pack][0]}</strong><div class="seg">${tab('view','Крышка',0,view===0,'')}${tab('view','Внутри',1,view===1,'')}</div></div>
  <div id="board" class="art">${board(d,{closed:view===0})}</div><div class="btm">200 × 100 × 30 мм ${ib('zoom','Увеличить эскиз')}</div></div></div>
@@ -417,10 +421,10 @@ function squishPage(){
 }
 function pinList(max=24){
  return `<div class="grid2">${pins.slice(0,max).map(({value,heart,name},i)=>{
- let d=value.d,s=value.s,e=estimate(value,heart);
+ let d=value.d,s=value.s,e=estimate(value,heart),quote=heart?null:finCard(finRunDefs(value)[0],value,false);
  return `<article class="pinCard"><div class="figure" style="border-radius:0">${heart?`<canvas width="550" height="340" data-show="${i}" style="width:100%;touch-action:none"></canvas>`:board(d)}</div><div class="stack"><div class="between"><h3>${esc(name)}</h3>${ib('remove','Убрать',i,'trash')}</div>
  <p class="small">${heart?goods[s.mix][0]+' · '+sizes[s.size][0]+' мм · '+s.color:d.items.map(t=>materials[t.mat][0]).join(' / ')}</p>
- <div class="between"><b>${rub(e.unit)} <small>при ${e.q} шт. · рекомендация ${rub(e.recommended)}</small></b><div class="buttons">${btn('restore','Открыть',i,'btn primary')}${btn('rename','Имя',i,'btn','edit')}</div></div></div></article>`
+ <div class="between">${heart?`<b>${rub(e.unit)} <small>при ${e.q} шт. · рекомендация ${rub(Math.max(e.price,e.recommended))}</small></b>`:finQuoteHTML(quote)}<div class="buttons">${btn('restore','Открыть',i,'btn primary')}${btn('rename','Имя',i,'btn','edit')}</div></div></div></article>`
  }).join('')}</div>`
 }
 function favoritePage(){
@@ -465,11 +469,11 @@ function draw(keep=false){
 }
 function showReference(i){
  let info=i===-1?['Упаковка',['wrap','coveropen'] ]:i===-2?['Сквиш',['ref10']]:[series[i].title,[series[i].img,...({2:['desk'],3:['tree','blue','berry','champ'],8:['ref1'],10:['ref3']}[i]||[])]];
- dialog(info[0],`<div class="stack"><img src="img/${info[1][0]}.webp" class="referenceFull" alt="Исходный референс" id="photoMain"><div class="pills">${info[1].length>1?info[1].map((v,j)=>btn('ref',j+1,v,'pill')).join(''):''}</div>
+ dialog(info[0],`<div class="stack"><img src="img/${info[1][0]}.webp" data-refkey="${info[1][0]}" class="referenceFull" alt="Исходный референс" id="photoMain"><div class="pills">${info[1].length>1?info[1].map((v,j)=>btn('ref',j+1,v,'pill')).join(''):''}</div>
  <p class="small">Исходная визуализация. В конструкторе используются обновлённая надпись и текущие параметры. Для производства ориентируйтесь на предпросмотр модели.</p></div>`)
 }
 function exportCSV(which){
- let sq=which===1,e=estimate(state,sq),rows=which===3?combine(state).combined:which===2?e.rows.filter(r=>packKeys.includes(r.k)):e.rows;
+ let sq=which===1,e=sq?estimate(state,true):finMaterials(),rows=which===3?combine(state).combined:which===2?e.rows.filter(r=>packKeys.includes(r.k)):e.rows;
  const decimal=v=>typeof v==='number'?String(+v.toFixed(4)).replace('.',','):String(v);
  let cells=[['МЕДСИ',which===3?'Оба тиража':sq?'Сквиш':which===2?'Упаковка':titleOf(state.d)],['Тираж',which===3?state.cfg.q+' + '+state.cfg.qs:e.q],['Статья','Ед.','Расход','Л смеси','Склад','Фасовка','Цена','Упаковки','Закупка','В расход','Отмечено','Ozon','WB','Яндекс Маркет'],...rows.map(r=>[r.name,r.unit,r.amount,r.liters||'',r.stock,r.pack,r.price,r.count,r.buy,r.used,state.cfg.marked[r.key]?'Да':'',[0,1,2].map(i=>linkShop(r.key,i)[0])].flat()),['Сумма закупки',sum(rows,'buy')],['Стоимость материалов',sum(rows,'used')]];
  if(which<2)cells.push(['Труд',e.labor],['Подготовка',e.one],['Оборудование',e.machine],['Резерв',e.buffer],['Прочие',e.addCost],['Себестоимость за единицу',e.unit],['Целевая маржа, %',e.target],['Рекомендуемая цена',e.recommended],['Цена продажи',e.price],['Себестоимость тиража',e.cost],['Выручка',e.revenue],['Остаток до налогов',e.profit],['После оплаты фасовок',e.cash],['Оценка предела выпуска',maxBatch(state,sq)]);
@@ -527,7 +531,7 @@ function handle(action,param,el){
  case 'markMode':set(()=>t.logoMode=['brand','blue','white','mono'][i]);break;
  case 'fast3d':modelsDialog();exportToy(i+':3d');break;
  case 'reference':showReference(i);break;
- case 'ref':$('photoMain').src='img/'+param+'.webp';break;
+ case 'ref':$('photoMain').dataset.refkey=param;$('photoMain').src='img/'+param+'.webp';break;
  case 'palView':palView=i;$('palettes').outerHTML=paletteSection();break;
  case 'palette':set(()=>{d.tray=palettes[i].p[0];d.pal=i;for(let u of d.items)Object.assign(u,tones(u,i))});
   if(window.innerWidth<790)document.querySelector('.stage').scrollIntoView({block:'start'});break;
@@ -561,7 +565,7 @@ function handle(action,param,el){
  case 'uncheck':change(()=>c.marked={});break;
  case 'resetRates':change(()=>{let tmp=defaults().cfg;for(let k of ['prices','stock','marked','qs','q'])tmp[k]=c[k];state.cfg=tmp});break;
  case 'norms':change(()=>forget(i));break;
- case 'csv':exportCSV(i);break;
+ case 'csv':if(i===0&&page==='cost')return finExportCurrent();exportCSV(i);break;
  case 'print':window.print();break;
  case 'models':modelsDialog();break;
  case 'model':exportToy(param);break;
@@ -625,7 +629,7 @@ document.addEventListener('change',e=>{
  if(rate){
   let v=clamp(+a.value||0,0,1e7);
   change(()=>{
-   if(rate==='stock'||rate==='prices'){if(a.value==='')delete state.cfg[rate][key];else state.cfg[rate][key]=v}
+   if(rate==='stock'||rate==='prices'){if(a.value==='')delete state.cfg[rate][key];else state.cfg[rate][key]=v;if(rate==='stock'&&v>0){caseFromZero=false;saveFinSettings()}}
    else{
     let r=estimate(state,!!+sq).rows.find(x=>x.key===key),o=+sq?state.cfg.overs:state.cfg.over;
     if(a.value==='')delete o[key];else o[key]=rate==='volume'?v*r.density*1000:v;
@@ -658,3 +662,9 @@ $('import').onchange=async e=>{
 };
 draw();persist();
 
+
+
+document.addEventListener('error',e=>{
+ const el=e.target,k=el?.dataset?.refkey;
+ if(k&&refThumbs[k]&&el.src!==refThumbs[k])el.src=refThumbs[k];
+},true);

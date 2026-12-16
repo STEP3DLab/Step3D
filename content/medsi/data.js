@@ -180,3 +180,4 @@ Object.assign(sources,{
   "white": "https://www.ozon.ru/product/fotopolimernaya-smola-basic-plus-belaya-1-kg-405-nm-6394461515/",
   "clear": "https://www.ozon.ru/product/fotopolimernaya-smola-jamghe-analog-abs-prozrachnaya-rashodnyy-material-dlya-3d-printerov-5951716905/"
 });
+
