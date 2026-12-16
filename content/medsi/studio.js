@@ -178,11 +178,11 @@ function editorPanel(){
 }
 function seriesQuote(i){
  const e=estimate({...state,d:makeSet(i)},false,0,true);
- return `<small class="quote">Себестоимость ${rub(e.unit)}<br>Рекомендуемая ${rub(e.recommended)}</small>`
+ return `<small class="quote">Себестоимость ${rub(e.unit)}<br>По смете ${rub(e.recommended)}</small>`
 }
 function miniPrice(){
  const e=estimate(state);
- return `<div class="priceLine"><div><small>Себестоимость</small><b>${rub(e.unit)}</b></div><div><small>Рекомендуемая</small><b>${rub(e.recommended)}</b></div><div><small>Ваша цена</small><b class="${colorsign(e.profit)}">${rub(e.price)}</b></div>${nav('cost','Смета · '+num(e.q)+' шт.','link','arrow')}</div>`
+ return `<div class="priceLine"><div><small>Себестоимость</small><b>${rub(e.unit)}</b></div><div><small title="С учётом закупки целых упаковок и роста затрат. Округление вверх до 10 ₽.">Рекомендация · ${num(e.target,1)}%</small><b>${rub(e.recommended)}</b></div><div><small>Ваша цена</small><b class="${colorsign(e.profit)}">${rub(e.price)}</b></div>${nav('cost','Смета · '+num(e.q)+' шт.','link','arrow')}</div>`
 }
 function samplePanel(d,ed){
  let i=d.items[slot].id/3|0,choice=series[i],t=d.items[slot];
