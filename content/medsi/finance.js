@@ -74,13 +74,12 @@ function finCalc(run,st,n,compare=true,manual=false,withLimit=true){
   const count=Math.max(0,Math.ceil((want-r.stock)/r.pack-1e-9));
   return {...r,count,spend:count*r.price,want,remain:r.stock+count*r.pack-r.amount}
  });
- const buy=sum(rows,'spend'),other=e.one+e.machine+e.labor;
- const high=(e.raw*1.1+other*1.15)*(1+c.reserve/100)+e.addCost;
+ const buy=sum(rows,'spend');
+ const {high,cover,recommend}=setPricing(e,c,buy);
  const cash=e.revenue-(e.cost-e.raw)-buy;
- const stressCash=e.revenue-(high-e.raw*1.1)-buy*1.1;
+ const stressCash=e.revenue-cover;
  const p=finPlan(w,e),pBase=finPlan(w,e,false),brand=isBrand(run.d);
  const cap=withLimit?finLimit(w):0;
- const recommend=Math.max(guidePrice(high/q,c.target),guidePrice((high-e.raw*1.1+buy*1.1)/q,0));
  return {...run,w,e,rows,buy,high,cash,stressCash,profit:e.profit,stressProfit:e.revenue-high,p,pBase,brand,cap,recommend,feasible:brand&&p.ok}
 }
 function finFmt(a,b){
@@ -198,7 +197,7 @@ function finBreakdown(v,compare){
  const costLines=[['Материалы и упаковка',e.raw],['Мастер-модели / подготовка',e.one],['Сборка и отделка',e.labor],['Станки',e.machine],['Резерв и прочие',e.buffer+e.addCost]];
  let total=e.cost;
  return `<div class="grid2 space finBreak"><div class="card pad"><h3>Структура себестоимости</h3><div class="finStackBar">${costLines.map(([l,z],i)=>`<i style="width:${total?z/total*100:0}%;background:${['#7388bd','#b0b9d9','#4c4bff','#91c4c5','#d3b59c'][i]}" title="${esc(l+' '+rub(z))}"></i>`).join('')}</div>${costLines.map(([l,z])=>line(l,rub(z))).join('')}${line('Итого на партию',rub(total))}${e.casts?line('Сырьё для оснастки (включено)',rub(sum(e.rows.filter(r=>['tin','resin','petg'].includes(r.k)),'used'))):''}</div>
- <div class="card pad"><h3>Окупаемость и срок</h3>${line('Себестоимость / компл.',finFmt(e.unit,v.high/e.q))}${line('Цена без убытка с закупкой',rub(guidePrice((e.revenue-v.stressCash)/e.q,0)))}${line('Цена при марже '+v.w.cfg.target+'%',rub(v.recommend))}${line('Продать для окупаемости',need===null?'—':need+' из '+e.q+' компл.')}${line('Первый безубыточный тираж в срок',breakEven?breakEven+' компл.':'Нет')}${line('Подготовка + выпуск',v.p.total+' из '+v.p.days+' смен')}${line('Узкое место',v.p.limit)}
+ <div class="card pad"><h3>Окупаемость и срок</h3>${line('Себестоимость / компл.',finFmt(e.unit,v.high/e.q))}${line('Цена без убытка с закупкой',rub(guidePrice((e.revenue-v.stressCash)/e.q,0)))}${line('Рекомендация · маржа от '+v.w.cfg.target+'%',rub(v.recommend))}${line('Продать для окупаемости',need===null?'—':need+' из '+e.q+' компл.')}${line('Первый безубыточный тираж в срок',breakEven?breakEven+' компл.':'Нет')}${line('Подготовка + выпуск',v.p.total+' из '+v.p.days+' смен')}${line('Узкое место',v.p.limit)}
  <div class="dateGrid">${shifts(v.w.cfg).map((d,i)=>`<div class="day ${i<v.p.first?'pre':i<v.p.total?'run':'rest'}">${dateStr(d)}<small>${i<v.p.first?'проба':i<v.p.total?'выпуск':'резерв'}</small></div>`).join('')}</div><p class="tiny">Целые фасовки, труд и станки учтены. Налоги и доставка — в «Прочих». Рост затрат: сырьё +10%, труд и станки +15%.</p></div></div>`
 }
 function finLotTable(v,compare){
