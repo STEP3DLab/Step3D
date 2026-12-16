@@ -39,8 +39,8 @@ try{let obj=JSON.parse(localStorage.getItem(STORE));if(obj){state=cleanProject(o
 const startURL=new URL(location.href);
 if(page==='case'){
  let id=startURL.searchParams.get('example'),lot=startURL.searchParams.get('lot');
- if(['birch','white','hybrid','cast','mine'].includes(id)||id!==null&&/^([0-9]|1[0-9]|2[01])$/.test(id))caseKey=id;
- if(lot&&/^\d{1,4}$/.test(lot))caseQty=clamp(+lot,1,5000)
+ if(['birch','white','clear','lcd','epoxy','hybrid','cast','castwood','castacrylic','original','heartwood','mine'].includes(id)||id!==null&&/^([0-9]|1[0-9]|2[01])$/.test(id))caseKey=id;
+ if(lot&&/^\d{1,4}$/.test(lot)){caseQty=clamp(+lot,1,5000);state.cfg.q=caseQty;state.cfg.over={}}
 }
 const requested=Number(startURL.searchParams.get('series'));
 if(requested>=1&&requested<=series.length&&Number.isInteger(requested)){
@@ -89,11 +89,12 @@ const photo=(path,alt,cls='')=>`<img class="${cls}" loading="lazy" src="img/${pa
 const dateStr=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
 function navigate(p,reset=true){
  if(!Object.hasOwn(pages,p))return;
- if(p==='case'&&page!=='case'){caseQty=0;caseKey='mine'}
+ // Keep selected comparison and quantity when navigating.
  if(page!==p){try{history.pushState({},'','#'+p)}catch(e){location.hash=p}}
- page=p;view=0;draw();if(reset)window.scrollTo(0,0)
+ page=p;view=0;draw();if(reset){window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0))}
 }
-window.addEventListener('popstate',()=>{page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';draw();window.scrollTo(0,0)});
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+window.addEventListener('popstate',()=>{page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';draw();window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0))});
 function header(){
  $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).filter(p=>p!=="saved").map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!undo.length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!redo.length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
  let active=document.querySelector('nav button.on');if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.clientWidth/2)
@@ -448,7 +449,7 @@ function draw(keep=false){
   document.querySelector('button[data-do=undo]').disabled=!undo.length;
   document.querySelector('button[data-do=redo]').disabled=!redo.length;
  }
- let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),cost,case:casePage,supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
+ let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),cost:()=>financePage(false),case:()=>financePage(true),supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
  if(keep){
   let target=document.createElement('main');target.id='app';target.innerHTML=html;patchFields($('app'),target)
  }else $('app').innerHTML=html;
@@ -526,7 +527,7 @@ function handle(action,param,el){
  case 'palView':palView=i;$('palettes').outerHTML=paletteSection();break;
  case 'palette':set(()=>{d.tray=palettes[i].p[0];d.pal=i;for(let u of d.items)Object.assign(u,tones(u,i))});
   if(window.innerWidth<790)document.querySelector('.stage').scrollIntoView({block:'start'});break;
- case 'brand':dialog('Цвет колледжа',`<div class="stack"><div style="padding:30px;background:#4C4BFF;border-radius:12px">${svg(logo('white',110,100,25,true),'0 0 200 50','Колледж МЕДСИ')}</div><p>Цвета знака и акцентов</p><div class="pills">${['8FEFEA','08A6A6','7A80FB','00C3FF','91F2ED','DCF9F7','4C4BFF'].map(k=>btn('copyhex','<i class="sw" style="--c:#'+k+'"></i>#'+k,k,'pill')).join('')}</div><p>Экранный синий — RGB 76 75 255, #4C4BFF. На бумаге используйте отдельный печатный рецепт C84 M70 Y0 K0. Сделайте цветопробу на выбранном картоне.</p><p>Белый и синий взяты из фирменного стиля. Остальные сочетания подобраны для зимней коллекции. В круговых надписях использованы контуры Inter Bold с кириллической «Д».</p>${btn('brandPals','Показать сочетания МЕДСИ','','btn primary')}</div>`,true);break;
+ case 'brand':dialog('Цвет колледжа',`<div class="stack"><div style="padding:30px;background:#4C4BFF;border-radius:12px">${svg(logo('white',110,100,25,true),'0 0 200 50','Колледж МЕДСИ')}</div><p>Цвета знака и акцентов</p><div class="pills">${['00ABA9','8FEFEA','08A6A6','7A80FB','00C3FF','91F2ED','DCF9F7','4C4BFF'].map(k=>btn('copyhex','<i class="sw" style="--c:#'+k+'"></i>#'+k,k,'pill')).join('')}</div><p>Цвет МЕДСИ тиффани — RGB 0 171 169, #00ABA9. Экранный синий колледжа — RGB 76 75 255, #4C4BFF. На бумаге используйте отдельный печатный рецепт C84 M70 Y0 K0. Сделайте цветопробу на выбранном картоне.</p><p>Белый и синий взяты из фирменного стиля. Остальные сочетания подобраны для зимней коллекции. В круговых надписях использованы контуры Inter Bold с кириллической «Д».</p>${btn('brandPals','Показать сочетания МЕДСИ','','btn primary')}</div>`,true);break;
  case 'brandPals':close();palView=1;draw();$('palettes').scrollIntoView();break;
  case 'copyhex':if(!navigator.clipboard){toast('#'+param);break}navigator.clipboard.writeText('#'+param).then(()=>toast('Скопировано #'+param)).catch(()=>toast('#'+param));break;
  case 'spreadMat':set(()=>d.items.forEach(u=>{u.mat=t.mat;u.glass=t.glass;u.ml=0}));break;

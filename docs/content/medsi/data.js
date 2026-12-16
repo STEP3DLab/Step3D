@@ -88,6 +88,8 @@ const palettes=[
  ['МЕДСИ · туман','7A80FB DCF9F7 293660 08A6A6'],
  ['МЕДСИ · полюс','4C4BFF 91F2ED 283776 FFFFFF']
 ].map(([name,p],i)=>({name,p:p.split(' ').map(t=>'#'+t),i}));
+palettes.push({name:'МЕДСИ · тиффани и белый',p:['#00ABA9','#FFFFFF','#4C4BFF','#DCF9F7'],i:palettes.length});
+palettes.push({name:'МЕДСИ · градиент и фарфор',p:['#E8F7F6','#FFFFFF','#00ABA9','#4C4BFF'],i:palettes.length});
 const materials={
  ply:['Берёзовая фанера','Лазер · 3 мм','#EBD1A7','#72482E'],
  pmma:['Акрил','Лист · 3 мм','#98B0CE','#FFFFFF'],
