@@ -242,7 +242,7 @@ function packagePage(){
  if(pxClassic)return '<div class="pxSwitch">'+pxBtn('classic','← Упаковка трёх серий',0,'btn')+'</div>'+classicPackage();
  const t=batchResult=batchCalc(batchRead());
  return '<div class="pxLab">'+intro('Упаковка','Три подвески в одной коробке. Выбор меняет смету в плане выпуска.',pxBtn('classic','Другие макеты',1,'btn')+nav('plan','План · '+t.q+' шт.','btn','arrow'),'Колледж МЕДСИ &nbsp; / &nbsp; Зима 2027')+pxGallery(t)+
- '<div class="card pad"><div class="buttons"><b style="margin-right:auto">Готовые тиражи на 50 и 75 наборов</b>'+ext('MEDSI_Packaging.pdf','Памятка PDF')+'<a class="btn" href="MEDSI_Packaging_Kit.zip" download>Макеты ZIP ↓</a></div><p class="tiny">Для исходных трёх серий. В папке 05 уже разложены листы А4 для белой коробки с окном и вкладыша 186 × 110 мм. Если изменили размер или дизайн, выберите «Шаблоны и 3D» выше.</p></div>'+
+ '<div class="card pad"><div class="buttons"><b style="margin-right:auto">Готовые тиражи на 50 и 75 наборов</b>'+ext('MEDSI_Packaging.pdf','Памятка PDF · 4 стр.')+'<a class="btn" href="MEDSI_Packaging_Kit.zip" download>Макеты ZIP · 2,1 МБ ↓</a></div><p class="tiny">Для исходных трёх серий. Папка 01 — для пробы, 05 — для тиража на А4 с вкладышем 186 × 110 мм и белой коробкой с окном. Страницы в 05 уже повторены. Печатайте одну копию файла при 100 %. Если изменили размер или дизайн, выберите «Шаблоны и 3D» выше.</p></div>'+
  pxCompare(t)+pxMount(t)+pxShopping(t)+'</div>'
 }
 document.addEventListener('change',ev=>{
