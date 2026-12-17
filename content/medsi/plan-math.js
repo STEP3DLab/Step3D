@@ -3,14 +3,14 @@ const batchNames=['Фотополимер','FDM','Фанера'], batchKeys=['Ic
 const bpTitles=[['Ледяная камея','Лунный свет','Зимние окна'],['Кобальт','Перевал','Зимняя почта'],['Зимний лес','Полярная звезда','Северные арки']];
 const bpLabel=(a,i)=>bpTitles[i][a['style'+i]];
 const batchDefaults={
- revision:2,openSeal:true,single:0,style0:0,style1:0,style2:0,quoteQty:0,sample:18,weekend:false,person:true,fdm:2,lcd:6,lcdHours:4,fdHours:4,kHours:4,
+ revision:2,parcel:0,pxW:0,pxH:0,mountMin:3,inCarton:16,outer:true,bags:false,ribs:false,openSeal:true,single:0,style0:0,style1:0,style2:0,quoteQty:0,sample:18,weekend:false,person:true,fdm:2,lcd:6,lcdHours:4,fdHours:4,kHours:4,
  fill:true,finish:0,spools:true,staff:2,team:4,hours:8,helpHours:3,use:80,loss:10,slack:8,
  fdTime:190,kTime:155,woodWhen:22,sheets:2,slots:20,plyPack:0,cutRate:22,etchRate:4.5,cutMin:600,complex:25,
  iceHand:10,fdHand:9,plyHand:8,master:900,helper:300,mslaRate:.82,fdRate:.58,uvTime:6,
  fee:6,margin:20,delivery:3000,extra:0,priceRef:1000,mode:'safe',request:50,stock:false,more:0,prices:{},stocks:{}
 };
 const batchBounds={
- single:[0,6],style0:[0,2],style1:[0,2],style2:[0,2],quoteQty:[0,240],sample:[17,23],fdm:[0,5],lcd:[0,36,0.5],lcdHours:[0,12,.5],fdHours:[0,12,.5],kHours:[0,12,.5],
+ parcel:[0,5],pxW:[0,205],pxH:[0,115],mountMin:[0,20,.5],inCarton:[1,50],single:[0,6],style0:[0,2],style1:[0,2],style2:[0,2],quoteQty:[0,240],sample:[17,23],fdm:[0,5],lcd:[0,36,0.5],lcdHours:[0,12,.5],fdHours:[0,12,.5],kHours:[0,12,.5],
  staff:[1,10],team:[0,50],hours:[3,12,.5],helpHours:[1,10,.5],use:[40,100],loss:[0,40],slack:[0,30],fdTime:[45,600],kTime:[45,600],
  woodWhen:[18,24],sheets:[0,12],slots:[1,20],plyPack:[0,1],cutRate:[0,1000,.5],etchRate:[0,500,.1],cutMin:[0,100000],complex:[0,200],
  iceHand:[3,60],fdHand:[3,60],plyHand:[3,60],master:[0,10000],helper:[0,5000],uvTime:[2,60],finish:[0,2],
@@ -26,12 +26,16 @@ function batchClean(x){
  if(['safe','limit','order'].includes(x.mode))a.mode=x.mode;
  for(const k of ['prices','stocks'])for(const [id,v]of Object.entries(x[k]||{}))if(/^[a-zA-Z0-9]+$/.test(id)&&Number.isFinite(v))a[k][id]=clamp(v,0,1e7);
  if(!x.openSeal&&a.style2===0&&a.prices.sub!==undefined)delete a.prices.sub;
+ if(a.pxW&&a.pxW<180)a.pxW=180;
+ if(a.pxH&&a.pxH<84)a.pxH=84;
+ a.pxW=Math.min(a.pxW,pxBox(a).size[0]-2,196);
+ a.pxH=Math.min(a.pxH,pxBox(a).size[1]-2,a.ribs?96:110);
  a.openSeal=true;
  return a
 }
 const batchSum=(array,f=x=>x)=>array.reduce((a,b)=>a+f(b),0);
 const batchFloor=x=>Math.floor(x+1e-8),batchCeil=x=>Math.ceil(x-1e-8);
-const batchHands=a=>[a.iceHand,a.fdHand,a.plyHand],batchTotal=jobs=>batchSum(jobs,x=>x.count),batchBy=(jobs,i)=>jobs.filter(x=>x.line===i);
+const batchHands=a=>[a.iceHand,a.fdHand,a.plyHand].map(n=>n+pxMinutes(a)),batchTotal=jobs=>batchSum(jobs,x=>x.count),batchBy=(jobs,i)=>jobs.filter(x=>x.line===i);
 const batchWeekday=d=>['чт','пт','сб','вс','пн','вт','ср','чт'][d-17];
 const batchMinutes=a=>batchFloor(a.hours*60*a.use/100);
 const batchTeam=a=>batchFloor(a.team*Math.min(a.hours,a.helpHours)*60*a.use/100);
@@ -134,7 +138,7 @@ function batchLayout(a,cap){
  return {days,units,q,target,made,done,unfilled:Math.max(0,target-q),jobs:days.flatMap(d=>d.jobs)}
 }
 
-const bpPackIds=['box','card','band','print','tape','adhesive','fix'];
+const bpPackIds=[...Object.keys(pxGoods),...pxBoxes.map((b,k)=>"pxBox"+k)];
 function batchCalc(a){
  const cap=batchCapacity(a),p=batchLayout(a,cap),{q,made,days,jobs,units}=p;
  const rows=[],mixes=units.map(n=>q?n/q:0),active=units.map(n=>n>0),design=[0,1,2].map(i=>bpParts(i,a)),vols=design.map(line=>batchSum(line,t=>t.ml));
@@ -149,17 +153,8 @@ function batchCalc(a){
   for(let j=0;j<3;j++){let frac=split?split[j]/batchSum(split):i===-1?mixes[j]:Number(i===j);
    spec[j].material+=used*frac;spec[j].buy+=buy*frac;spec[j].fromStock+=Math.min(stock,need)*price/pack*frac}
  };
- const boxCount=q?batchCeil(q*1.03)+1:0,buyBox=Math.max(0,batchCeil((boxCount*(1+a.more/100)-(a.stock?a.stocks.box||0:0))/10))*10,boxOrder=a.prices.box!==undefined?buyBox:buyBox<100&&buyBox*57>4000?100:buyBox<500&&buyBox*40>16000?500:buyBox,batchBox=boxOrder>=500?32:boxOrder>=100?40:57;
- const inserts=units.map(n=>n?batchCeil((batchCeil(n*1.03)+1)/3):0);
- if(q){
-  row('box','Короб КС-047 · белый 200 × 100 × 30 мм','шт.',10,batchBox*10,boxCount,-1,'https://petrokorob.ru/kartonnaya-korobka-047/',boxOrder+(a.stock?a.stocks.box||0:0));
-  row('card','Вкладыш · матовая А4, 220 г/м²','лист.',50,1659,batchSum(inserts),-1,'https://market.yandex.ru/card/fotobumaga-lomond-dlya-struynoy-pechati-a4-50-listov-220-gm2-dvustoronnyaya-matovaya/5857798441');
-  row('band','Пояс · матовая А4, 160 г/м²','лист.',50,349,batchCeil(boxCount/2),-1,'https://www.ozon.ru/product/fotobumaga-matovaya-bumaga-dlya-pechati-foto-na-struynyh-printerah-a4-160-g-m2-odnostoronnyaya-50-5932295916/');
-  row('print','Цветная печать на своей бумаге','лист.',1,24,batchSum(inserts)+batchCeil(boxCount/2),-1,'',0,false);
-  row('tape','Синяя атласная лента 6 мм','м',23,35,(q+batchSum(sample))*.26*3*1.06,-1,'https://belfort-rm.ru/store/product/podarki_i_suveniri/upakovka_podarochnaya/269734.html');
-  row('adhesive','Двусторонняя лента 6 мм · пояс','м',25,200,boxCount*.085);
-  row('fix','Бумажный скотч 15 мм · петли','м',25,190,boxCount*.15)
- }
+ const boxCount=q?batchCeil(q*1.03)+1:0;
+ const {inserts,boxOrder,buyBox,tags}=pxProcure(a,row,q,boxCount,units,sample);
  let uv=[active[0]&&a.fill?attempt[0]*design[0][1].fill:0,active[1]?attempt[1]*batchSum(design[1],p=>p.well?p.fill:0):0,0];
  if(active[0]){
   row('resin','Anycubic Standard · белая, 405 нм','г',1000,1800,attempt[0]*vols[0]*1.12*1.15,0,'https://cvetmir3d.ru/fotopolimernaya-smola-dlya-3d-printerov/anycubic/fotopolimernaya_smola_anycubic_standard_belaya_1_kg/',600);
@@ -215,5 +210,5 @@ function batchCalc(a){
  const benchmark=q*a.priceRef*(1-a.fee/100)-hard;
  const recover=price?batchCeil(hard/(price*(1-a.fee/100))):0;
  const packBuy=batchSum(rows.filter(r=>bpPackIds.includes(r.id)),x=>x.buy),packUse=batchSum(rows.filter(r=>bpPackIds.includes(r.id)),x=>x.used);
- return {...p,cap,a,sample,attempt,cycles,spec,rows,raw,buy,cost,full,high,stress,basis,hard,price,min,planned,lineFloor,income,net,base,worst,benchmark,recover,lead,workers,vols,total,devices,uv,packBuy,packUse,laser,woodSheets,boxCount,inserts,design,boxOrder,buyBox}
+ return {...p,cap,a,sample,attempt,cycles,spec,rows,raw,buy,cost,full,high,stress,basis,hard,price,min,planned,lineFloor,income,net,base,worst,benchmark,recover,lead,workers,vols,total,devices,uv,packBuy,packUse,laser,woodSheets,boxCount,tags,inserts,design,boxOrder,buyBox}
 }

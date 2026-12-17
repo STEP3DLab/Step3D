@@ -5,13 +5,13 @@ function batchLoops(loops){
  return loops.map(points=>'M'+points.map(([x,y])=>x.toFixed(3)+' '+(-y).toFixed(3)).join('L')+'Z').join(' ')
 }
 function batchCenter(p){return [(p.box[0]+p.box[2])/2,(p.box[1]+p.box[3])/2]}
-function batchView(i,a,large=false){
+function batchView(i,a,large=false,tray=null){
  const id=uid(),t=bpTray(i,a);
  let defs=shadow(id+'B',1.3,2.1,1.82,.36)+shadow(id+'T',.68,1.46,1.07,.43)+shadow(id+'A',.34,.57,.33,.68);
  defs+=grad(id+'t',[[mix(t,'#FFFFFF',.095)],[t],[mix(t,'#19234C',.15)]])+grad(id+'w',[['#FFFDF7'],['#FBFAF7'],['#EAE8E8']])+grad(id+'i',[['#ADEBFF'],['#7FBCEF'],['#98AEFA']])+grad(id+'o',[['#FBEBD1'],['#EFD2AD'],['#E9C79F']]);
  defs+=grad(id+'b',[['#a5cdee'],['#608acd'],['#344e9c']]);
  const line=bpParts(i,a).map((d,j)=>{
-  const p=batchPart(i,j,a),[dx,dy]=batchCenter(p),x=38+62*j-dx,y=(i===1&&a.style1===0&&j===0?50:53)+dy,
+  const p=batchPart(i,j,a),[dx,dy]=batchCenter(p),x=tray?tray[j].x:38+62*j-dx,y=tray?tray[j].y:(i===1&&a.style1===0&&j===0?50:53)+dy,
         shape=batchLoops(p.body),sign=batchLoops(p.well||p.face),shade=i===2?'#9C7654':'#A5A1AE',
         face=i===0?(j===1&&a.fill?url(id+'i'):'#FFFEFB'):i===1?(p.well?url(id+'b'):a.finish===1?'#FFFFFF':'#293F8C'):'#895531';
   const mark=c=>path(sign,c,'fill-rule="evenodd"'),base=c=>path(shape,c,'fill-rule="evenodd"');
@@ -21,8 +21,13 @@ function batchView(i,a,large=false){
   const ink=i===1&&p.well?move(mark('#566ba2'),.15,.26)+mark(face)+path(batchLoops(p.dry),'#85899c','fill-rule="evenodd"'):i===1&&a.finish===1?white:i===0?(j===1&&a.fill?move(mark('#7991AD'),.14,.4)+mark(face)+'':'<g filter="url(#'+id+'A)">'+mark(face)+'</g>'):i===1?move(mark('#181C555C'),.18,.4)+mark(face):mark(face);
   const s=move(base(shade),.28,.75)+base(url(id+(i===2?'o':'w')))+'<g clip-path="url(#'+id+'P'+j+')">'+grain+path(shape,'none','stroke="#FFFFFFA0" stroke-width=".52"')+'</g>'+ink;
   const rx=x+p.eye[0],ry=y+p.eye[1];
+  if(tray){
+    const y0=tray[j].top;
+    return move('<g filter="url(#'+id+'T)">'+s+'</g>',x,y)+rect(rx-2.5,y0-.35,5,.7,'#111E3A',.3)+path('M'+(rx-1.6)+' '+y0+'h3.2L'+(rx+1.05)+' '+ry+'q-1.05 1.4 -2.1 0Z','#1e315e')+stroke('M'+(rx-.45)+' '+y0+' L'+(rx-.22)+' '+ry,'#7489BF',.3);
+  }
   return move('<g filter="url(#'+id+'T)">'+s+'</g>',x,y)+rect(rx-3.5,11,7,.86,'#19244B',.4)+path('M'+(rx-1.7)+' 11.35h3.4L'+(rx+1.04)+' '+ry+'q-1.04 1.4 -2.08 0Z','#263866')+stroke('M'+(rx-.55)+' 11.5L'+(rx-.2)+' '+ry,'#8FA7CC',.24)
  }).join('');
+ if(tray)return '<defs>'+defs+'</defs>'+line;
  const box=rect(0,0,200,100,'#FFFEFC',1)+rect(2.6,2.55,194.8,94.9,url(id+'t'),.48)+path('M2.6 97.45V2.55H197.4L196.3 3.6H3.6V96Z','#13132C1E');
  return svg('<defs>'+defs+'</defs><g filter="url(#'+id+'B)">'+box+'</g>'+line,large?'-8 -7 216 115':'-10 -10 220 121',bpLabel(a,i)+' · эскиз коробки с тремя подвесками')
 }
@@ -70,7 +75,7 @@ function batchGuide(i,a){
  (a.style1===0?'Центры кругов на шаре и медальоне совмещены. ':'')+'FDM. Белый PLA. Designer X — 9 деталей, Kobra S1 — 12. Проверить поля с учётом юбки, первый слой и монолитность дна. '+(a.finish===2?'Смена цвета после 2,20 мм на синий перед 12-м слоем, если все слои по 0,20 мм.':(a.finish===1?'Залить только сердце. Остальные подвески белые.':'Залить голубым только крупные углубления, текст и обод оставить сухими.')+' Дно 2,20 мм, бортик 0,60 мм. Ёмкость ванночек от козы к медальону в мл — '+bpParts(1,a).map(t=>num(t.well?t.fill:0,3)).join(' / ')+'. Объём до кромки, без потерь. Лить тонко на горизонтали. На отдельном образце проверить герметичность, адгезию и полное отверждение.'),
  (a.style2===0?'Медальон «КОЛЛЕДЖ МЕДСИ». Буквы из фанеры и две боковые звезды остаются в изделии. Вырезать фон между буквами. На центральном диске гравировать знак и тонкую окружность. Проверить на пробе после компенсации ширины реза. ':'')+'Фанера ФК, 3 мм. Один лист 600 × 400 мм, до 20 троек. Файлы Sheet в масштабе 1:1 в мм. Слой ETCH — гравировка заливкой, затем CUT — отверстия и наружный рез. Уточнить поле, ширину реза и проверить пробную тройку до тиража. Одиночные детали и листы — альтернативы. Если серия исключена из сметы, в архиве пример одной тройки.'
  ][i],
- 'Белая коробка 200 × 100 × 30. Примерить вкладыш 192 × 92. Пояс 78 × 276 мм. Печатать файл Print. Линии реза и сгиба в файле CutFold не выводить в печать. Проверьте обхват и сгибы на реальной коробке. Синий на экране #4C4BFF, для печати C84 M70 Y0 K0 с цветопробой. Лента индиго 6 мм, по 26 см на игрушку.',
+ pxReadme(i,a),
  'К станкам и жидким смолам допускаются подготовленные сотрудники. Действуйте по паспорту материала и оборудования. Отдельно проверьте вытяжку, защиту глаз, защиту кожи и безопасное обращение с отходами. Партия — после проверки образца.'
  ].join('\r\n\r\n')
 }
@@ -102,7 +107,7 @@ function batchFiles(i,a){
    files.push([id+'.svg',w.sheet],[id+'.dxf',bpWoodDXF(w.shifted)]);left-=n
   }
  }
- files.push(['A4_Insert_Print.svg',bpA4(i,a,false,false)],['A4_Insert_Cut.svg',bpA4(i,a,false,true)],['A4_Band_Print.svg',bpA4(i,a,true,false)],['A4_Band_CutFold.svg',bpA4(i,a,true,true)],['Sketch.svg',batchView(i,a,true)],['README.txt','\uFEFF'+batchGuide(i,a)]);
+ files.push(...pxFiles(i,a),['Sketch.svg',batchView(i,a,true)],['README.txt','\uFEFF'+batchGuide(i,a)]);
  return files
 }
 async function batchZip(i,a,el){

@@ -89,6 +89,7 @@ const photo=(path,alt,cls='')=>`<img class="${cls}" loading="eager" decoding="as
 const dateStr=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
 function navigate(p,reset=true){
  if(!Object.hasOwn(pages,p))return;
+ if(p==='pack'&&page!=='pack')pxClassic=(page==='supplies'||page==='heart'||page==='studio');
  // Keep selected comparison and quantity when navigating.
  if(page!==p){try{history.pushState({},'','#'+p)}catch(e){location.hash=p}}
  page=p;view=0;draw();if(reset){window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0))}
@@ -96,7 +97,7 @@ function navigate(p,reset=true){
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 window.addEventListener('popstate',()=>{page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';draw();window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0))});
 function header(){
- $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).filter(p=>p!=="saved").map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!(page==='plan'?batchUndo:undo).length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!(page==='plan'?batchRedo:redo).length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
+ $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).filter(p=>p!=="saved").map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!(pxInPlan()?batchUndo:undo).length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!(pxInPlan()?batchRedo:redo).length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
  let active=document.querySelector('nav button.on');if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.clientWidth/2)
 }
 function dialog(title,contents,narrow=false){
@@ -357,7 +358,7 @@ function materialsPage(){
  ${matsMode===2?'':sub('Порядок работы')+(sq||jointMode?`<div class="card pad">${steps(sqSteps())}</div>`:'')+(sq?'':[...new Set(d.items.map(t=>t.mat))].map(route).join(''))}
  <div class="space">${info('Перед началом проверьте паспорта безопасности и инструкции к выбранным составам. Нужны подходящие средства защиты, вентиляция, весы, чистые инструменты и отдельная зона для силикона сквишей. Новые сочетания всегда проверяйте на малой пробе.')}</div>`
 }
-function packagePage(){
+function classicPackage(){
  let d=state.d,e=finMaterials(),rows=e.rows.filter(r=>packKeys.includes(r.k)),t=d.items[2],sample=setPositions(d);
  return intro('Упаковка','Готовый белый короб 200 × 100 × 30 мм. Нанесение по желанию.',btn('temp','Вкладыш',1,'btn','download')+btn('lid','Печать 1:1',0,'btn primary','download'))+
  `<div class="quick wrapPack"><div><div class="stage"><div class="top"><strong>${packs[d.pack][0]}</strong><div class="seg">${tab('view','Крышка',0,view===0,'')}${tab('view','Внутри',1,view===1,'')}</div></div>
@@ -454,8 +455,8 @@ function draw(keep=false){
  const folds=new Map([...document.querySelectorAll('#app details[data-fold]')].map(t=>[t.dataset.fold,t.open]));
  const scrolls=[...document.querySelectorAll('#app .tableBox')].map(t=>t.scrollLeft);
  if(!keep)header();else{
-  document.querySelector('button[data-do=undo]').disabled=!(page==='plan'?batchUndo:undo).length;
-  document.querySelector('button[data-do=redo]').disabled=!(page==='plan'?batchRedo:redo).length;
+  document.querySelector('button[data-do=undo]').disabled=!(pxInPlan()?batchUndo:undo).length;
+  document.querySelector('button[data-do=redo]').disabled=!(pxInPlan()?batchRedo:redo).length;
  }
  let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),plan:batchPage,cost:()=>financePage(false),case:()=>financePage(true),supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
  if(keep){
@@ -489,7 +490,7 @@ function handle(action,param,el){
  case 'nav':close();navigate(param);break;
  case 'scroll':$(param)?.scrollIntoView({behavior:'smooth'});break;
  case 'undo':case 'redo':{
-  if(page==='plan'){batchHistory(action);break}
+  if(pxInPlan()){batchHistory(action);break}
   let a=action==='undo'?undo:redo,b=action==='undo'?redo:undo;
   if(a.length){b.push(state);state=a.pop();persist();draw()}break
  }
@@ -658,7 +659,7 @@ $('import').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;
  try{if(f.size>3e6)throw Error();let o=JSON.parse(await f.text());let p=cleanProject(o.state);let list=(o.pins||[]).slice(0,24).map(v=>({name:String(v.name).slice(0,60),heart:!!v.heart,value:cleanProject(v.value)}));remember();state=p;
  pins=[...list,...pins.filter(v=>!list.some(q=>JSON.stringify(q)===JSON.stringify(v)))].slice(0,24);
- if(o.batch){batchUndo.push(batchRead());batchRedo.length=0;batchStore(o.batch)}close();slot=0;persist();navigate(o.batch&&o.section==='plan'?'plan':'studio');toast('Проект открыт')
+ if(o.batch){batchUndo.push(batchRead());batchRedo.length=0;batchStore(o.batch)}close();slot=0;persist();navigate(o.batch&&['plan','pack'].includes(o.section)?o.section:'studio');toast('Проект открыт')
  }catch(error){close();toast('Не удалось открыть проект. Выберите JSON из мастерской.')}e.target.value=''
 };
 draw();persist();
