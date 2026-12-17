@@ -21,7 +21,14 @@ function geometry(t){
   g.shape+=orb(0,0,19.65);g.bridge=stroke('M-20 1H-14L-12 -2L-9 4L-6 1H20',t.base,1.52)+fir(0,4.1,1.15,t.base);
   if(t.logo)g.mount=[0,10,13.5]
  }
- if(cutLetters(t)){g.shape=A.disc+orb(0,0,25.34)+orb(0,0,17.4);g.open=true}
+ if(cutLetters(t)){
+  g.open=true;
+  if(n===0){
+   // Same continuous contour as the production medallion, at the studio's nominal 58 mm.
+   g.shape=batchLoops(bpLibrary[2][0][2].body.map(loop=>loop.map(([x,y])=>[x/.9,y/.9])));
+   g.flip=false
+  }else g.shape=A.disc+orb(0,0,25.34)+orb(0,0,17.4)
+ }
  if(structure(n,r)){
   let radius=n===13?(g.open?15.5:16):n===12?15:n===15?19:17.6;
   g.shape+=orb(0,0,radius);
@@ -59,7 +66,8 @@ function offsetArt(t,g){
   if(n===6)return [0,0,15.5];
   if(n===9)return [0,1,17.3];
   if([10,13,16].includes(n))return [0,0,13];
-  if(n===7)return [0,-1.7,20.6];
+  if(n===0&&g.open)return [0,0,17.2/.9];
+  if(n===7)return [0,0,20.6];
   return [0,0,20.6]
  }
  if(hasPortrait(n,r))return r?[0,-3,n===13||n===15?16:20]:[-4.06,22.6,n===13||n===15?10:15];
@@ -88,8 +96,11 @@ function illustration(t,g){
  }
  if(r===2){
   if(g.open){
-   s=lettering(t.top,true,b,t.typeScale,true)+lettering(t.bottom,false,b,t.typeScale,true);
-   if(n!==13)edge=ring(16.35,ink,.45);
+   if(n===0)edge=ring(13/.9,ink,.37/.9);
+   else{
+    s=lettering(t.top,true,b,t.typeScale,true)+lettering(t.bottom,false,b,t.typeScale,true);
+    if(n!==13)edge=ring(16.35,ink,.45)
+   }
   }else if(structure(n,r)||n===11){
    s=lettering(t.top,true,ink,t.typeScale)+lettering(t.bottom,false,ink,t.typeScale);
    if(n===11||n===15)s=move(lettering(t.top,true,ink,68)+lettering(t.bottom,false,ink,68),0,0,1.105);

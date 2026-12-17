@@ -25,7 +25,7 @@ const $=id=>document.getElementById(id), copy=o=>JSON.parse(JSON.stringify(o));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), num=(x,d=0)=>Number(x).toLocaleString('ru-RU',{maximumFractionDigits:d}), rub=x=>num(x)+' ₽', pad=n=>String(n).padStart(2,'0');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const series=[
- ['Зимний лес','coveropen','Ажурные медальоны из берёзы. Деревья продолжают линию сугроба. На медальоне можно выбрать гравировку или прорезные буквы.','ply',0],
+ ['Зимний лес','coveropen','Ажурные медальоны из берёзы. Деревья продолжают линию сугроба. На медальоне можно выбрать буквы из фанеры со сквозным фоном или гравировку.','ply',0],
  ['Созвездия','sky','Две тонкие орбиты, матовый индиго и тёплый рисунок. Для золотого блеска нужен металлик.','ply',1],
  ['Зимние окна','arch','Три арки из акрила на лентах. После праздника их можно поставить на общую подставку.','pmma',2],
  ['Первый снег','cameo','Мягкая тень показывает рельеф без подкраски. Три плоские спинки удобно печатать одной партией.','resin',3],
@@ -116,8 +116,8 @@ function item(n,r){
  if(n===18&&r===1)mat='epoxy';
  let mark=[10,12,14,16].includes(n)?r===1:r===2;
  if(n===15)mark=r===1;
- let mode=(n===3||n===21)?'mono':'brand';
- return {id:n*3+r,mat,base:'',ink:'',ribbon:'',logo:mark,logoMode:mode,decor:'print',size:100,top:r===2?'КОЛЛЕДЖ':'',bottom:r===2?'МЕДСИ':'',typeScale:100,cut:[13,19].includes(n)&&r===2,glass:mat==='epoxy'&&n!==10||mat==='pmma'&&[2,4,18].includes(n),ml:0}
+ let mode=(n===0||n===3||n===21)?'mono':'brand';
+ return {id:n*3+r,mat,base:'',ink:'',ribbon:'',logo:mark,logoMode:mode,decor:'print',size:100,top:r===2?'КОЛЛЕДЖ':'',bottom:r===2?'МЕДСИ':'',typeScale:100,cut:[0,13,19].includes(n)&&r===2,glass:mat==='epoxy'&&n!==10||mat==='pmma'&&[2,4,18].includes(n),ml:0}
 }
 function tones(t,k){
  const n=Math.floor(t.id/3),r=t.id%3;
@@ -150,7 +150,7 @@ const printedVolumes=[3.9375, 3.5708, 8.3333, 8.1676, 8.16, 8.357, 11.8104, 11.6
 function vol(t){
  if(t.ml)return t.ml;
  let n=t.id/3|0,r=t.id%3,original=item(n,r);
- let base=t.id===2&&t.cut?6.11:printedVolumes[t.id];
+ let base=t.id===2&&t.cut?5.56:printedVolumes[t.id];
  if((original.mat==='epoxy')!==(t.mat==='epoxy')){
    const z=original.mat==='epoxy'?4:3;
    const footprint=hasPortrait(n,r)?[1.742,2.192,2.65][r]:base/z;

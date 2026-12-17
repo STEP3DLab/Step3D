@@ -3,7 +3,7 @@ const batchNames=['Фотополимер','FDM','Фанера'], batchKeys=['Ic
 const bpTitles=[['Ледяная камея','Лунный свет','Зимние окна'],['Кобальт','Перевал','Зимняя почта'],['Зимний лес','Полярная звезда','Северные арки']];
 const bpLabel=(a,i)=>bpTitles[i][a['style'+i]];
 const batchDefaults={
- revision:2,single:0,style0:0,style1:0,style2:0,quoteQty:0,sample:18,weekend:false,person:true,fdm:2,lcd:6,lcdHours:4,fdHours:4,kHours:4,
+ revision:2,openSeal:true,single:0,style0:0,style1:0,style2:0,quoteQty:0,sample:18,weekend:false,person:true,fdm:2,lcd:6,lcdHours:4,fdHours:4,kHours:4,
  fill:true,finish:0,spools:true,staff:2,team:4,hours:8,helpHours:3,use:80,loss:10,slack:8,
  fdTime:190,kTime:155,woodWhen:22,sheets:2,slots:20,plyPack:0,cutRate:22,etchRate:4.5,cutMin:600,complex:25,
  iceHand:10,fdHand:9,plyHand:8,master:900,helper:300,mslaRate:.82,fdRate:.58,uvTime:6,
@@ -25,6 +25,8 @@ function batchClean(x){
  }
  if(['safe','limit','order'].includes(x.mode))a.mode=x.mode;
  for(const k of ['prices','stocks'])for(const [id,v]of Object.entries(x[k]||{}))if(/^[a-zA-Z0-9]+$/.test(id)&&Number.isFinite(v))a[k][id]=clamp(v,0,1e7);
+ if(!x.openSeal&&a.style2===0&&a.prices.sub!==undefined)delete a.prices.sub;
+ a.openSeal=true;
  return a
 }
 const batchSum=(array,f=x=>x)=>array.reduce((a,b)=>a+f(b),0);
