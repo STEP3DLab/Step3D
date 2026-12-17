@@ -58,7 +58,7 @@ function caseCost(run,q,extra=caseExtra){
  const high=(e.raw*markup+work*1.15)*(1+c.reserve/100)+e.addCost;
  const cash=e.profit+e.raw-buy,low=e.revenue-high,lowCash=low+(e.raw-buy)*markup;
  const cover=Math.max(high,high+(buy-e.raw)*markup);
- const ask=guidePrice(high/q,c.target),floor=guidePrice(cover/q,0),recommend=Math.max(ask,floor);
+ const ask=guidePrice(high/q,c.target),floor=guidePrice(cover/q,0),recommend=Math.max(1000,Math.ceil(Math.max(ask,floor)/50)*50);
  return {q,e,p,rows,buy,work,high,low,cash,lowCash,ask,floor,recommend,clear:Math.min(lowCash,low)>0,margin:caseRate>0?100*low/e.revenue:0}
 }
 function caseLots(run,q){

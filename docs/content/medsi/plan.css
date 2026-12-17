@@ -145,7 +145,7 @@
  .bp #bpCalendar .tableBox small{display:none}.bp .card{break-inside:auto}.bp table tr td:first-child{min-width:0!important;max-width:160px}
  .bp #bpCalendar p.tiny{display:none}.bp .bpPrice{font-size:10pt}.bp .tableBox{border-radius:0}
 }
-@font-face{font-family:MedsiRuble;src:local("DejaVu Sans"),local("Segoe UI"),local("Arial");unicode-range:U+20BD}
+@font-face{font-family:MedsiRuble;src:local("DejaVu Sans"),local("Segoe UI"),local("Arial");unicode-range:U+20BD,U+2197}
 .bp{font-family:MedsiRuble,"Helvetica Neue",Arial,sans-serif}
 .bpScope{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:9px 0 14px}
 .bpScope .info{flex:1 1 280px}
@@ -161,3 +161,49 @@
 .bpCamera .btn{font-size:12px;min-height:32px;padding:6px 10px}
 .batchPreview .figure{display:block}
 @media(max-width:730px){.batchPreview .figure canvas{max-width:242px}.bpCamera .btn{padding:6px 8px}.bpCamera{gap:3px}}
+
+.bpHead,.bpSlides,.bpBigInfo,.bpDots,.bpFinish,.bpFinish>.field{display:flex;align-items:center}
+.bpArt,.bpLarge{touch-action:pan-y pinch-zoom}
+.bpHead{justify-content:space-between;margin:-5px 0 8px;gap:4px;flex-wrap:wrap}
+.bpHead .kicker{margin:0;font-size:10px;letter-spacing:.1em}
+.bpSlides{gap:4px;flex-shrink:0}
+.bpSlides>button{width:34px;height:34px;border:1px solid #d9dfe9;border-radius:50%;background:white}
+.bpSlides>button:hover{color:#383bd3;background:#efefff;border-color:#9e9aff}
+.bpSlides .ico{width:16px;height:16px}
+.bpSlides span{font-size:12px;color:#6b7291;margin-right:4px;letter-spacing:.03em}
+.bpDots button{padding:0 3px;min-height:32px}
+.bpDots i{display:block;width:6px;height:6px;border-radius:5px;background:#c5cbdf}
+.bpDots button[aria-pressed=true] i{background:#4c4bff;width:16px}
+.bpBigInfo{gap:16px}.bpBigInfo p{font-size:14px}
+.bpFinish{margin-top:12px;justify-content:center;gap:24px;flex-wrap:wrap}
+.bpFinish>.field{flex-direction:row;gap:10px}.bpFinish>.field select{padding:7px 10px;min-height:36px;min-width:195px}
+.bp .bpCaption{text-align:center}
+.bp .bpTrio .bpBody>p{min-height:40px}
+.bp .bpPrice{color:#3137a6}
+@media(max-width:1100px){.bpHead .kicker{font-size:9.5px;letter-spacing:.05em}.bpSlides{gap:3px}.bpSlides span{display:none}.bp .bpCaption{text-align:left}}
+@media(max-width:950px){.bpHead .bpDots{display:none}.bpSlides span{display:block}.bpHead .kicker{max-width:104px}.bp .bpFinish{gap:9px}}
+@media(max-width:550px){.bp .bpFinish{justify-content:start;gap:11px}.bpFinish>.field{width:100%;flex-wrap:wrap}.bpFinish>.field select{min-width:0;max-width:100%;font-size:14px}.bpBigInfo{flex-direction:column;gap:4px}.bpHead .bpDots{display:flex}.bpHead .kicker{font-size:10px;max-width:145px}.bpSlides>button{width:38px;height:38px}.bpSlides span{font-size:12px}.bp .bpTrio .bpBody>p{min-height:0}.bpFoot .btn{min-height:38px}}
+@media(max-width:365px){.bpHead .bpDots{display:none}.bpHead .kicker{max-width:128px}}
+@media print{.bp .bpHead{margin:0 0 4px}.bp .bpBody>p{min-height:0!important}.bp .bpCaption{display:none}.bp #bpSupply .bpTasks p{font-size:8pt}.bp #bpSupply td{padding:3px 4px!important}.bp #bpSupply .bpTasks{grid-template-columns:1fr 1fr!important}.bp #bpSupply .bpTasks h4{font-size:9pt}.bp #bpSupply input{background:none}.bp #bpSupply table{table-layout:auto}}
+
+
+@media print{
+ .bp #bpSupply .card.pad{padding:6px}
+ .bp #bpSupply .stack>*+*{margin-top:5px}
+ .bp #bpSupply p.small,.bp #bpSupply p,.bp #bpSupply .bpTasks p,.bp #bpSupply .tiny{font-size:7.6pt;line-height:1.2}
+ .bp #bpSupply td,.bp #bpSupply th{font-size:7.8pt!important;padding:2px 4px!important}
+ .bp #bpSupply td input[type=number]{height:18px!important;line-height:16px!important}
+ .bp #bpSupply .bpBuy h2{font-size:13pt}
+ .bp #bpSupply table tr{break-inside:avoid}
+ .bp .bpSlides,.bp .noPrint{display:none!important}
+}
+
+.bp #bpCalendar td small{display:block;color:#5a6985;font-size:11px;margin-top:3px}
+.bp #bpSimple table td:first-child{white-space:normal;min-width:248px;max-width:390px}
+@media print{
+ .bp #bpCalendar .tableBox td small{display:inline;font-size:7pt;margin-left:5px}
+ .bp #bpCalendar p.tiny{display:block;font-size:7pt}
+ .bp #bpMoney .bpPairs>div{padding:5px 0}
+ .bp #bpMoney .stack>*+*{margin-top:7px}
+ .bp .bpHero small{font-size:7.6pt}
+}

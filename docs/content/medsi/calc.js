@@ -154,7 +154,7 @@ function estimate(st,sq=false,q=0,auto=false){
  let addCost=sq?c.extras:c.extra,subtotal=raw+machine+labor+one;
  let buffer=subtotal*c.reserve/100,cost=subtotal+buffer+addCost,unit=cost/q,revenue=q*price,profit=revenue-cost;
  const target=sq?c.targetSq:c.target;
- const recommended=Math.max(price,setPricing({raw,one,machine,labor,addCost,q,target,buy},c).recommend),margin=revenue>0?profit/revenue*100:null;
+ const recommended=Math.max(price,setPricing({raw,one,machine,labor,addCost,q,target,buy,sq},c).recommend),margin=revenue>0?profit/revenue*100:null;
  return {q,qty,rows,price,margin,recommended,target,raw,buy,one,machine,labor,unit,profit,revenue,cost,buffer,addCost,cash:profit+raw-buy,hand,work,design,laser,msla,preFDM,preLCD,casts,shots,perShot,prep,wait,printed}
 }
 
@@ -232,6 +232,7 @@ function guidePrice(unit,target=35){return Math.ceil(unit/(1-target/100)/10-1e-9
 function setPricing(e,c,buy=e.buy){
  const high=(e.raw*1.1+(e.one+e.machine+e.labor)*1.15)*(1+c.reserve/100)+e.addCost;
  const cover=high-e.raw*1.1+buy*1.1;
- return {high,cover,recommend:Math.max(guidePrice(high/e.q,e.target),guidePrice(cover/e.q,0))};
+ const economic=Math.max(guidePrice(high/e.q,e.target),guidePrice(cover/e.q,0));
+ return {high,cover,recommend:e.sq?economic:Math.max(1000,Math.ceil(economic/50)*50)};
 }
 
