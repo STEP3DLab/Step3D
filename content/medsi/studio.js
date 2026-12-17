@@ -1,6 +1,6 @@
 'use strict';
 const STORE='medsi.winter.27.v3';
-const pages={'palette':'Палитры','studio':'Конструктор','cost':'Смета','case':'Обоснование','supplies':'Материалы','pack':'Упаковка','heart':'Сквиш','saved':'Сравнение'};
+const pages={'palette':'Палитры','studio':'Конструктор','plan':'План выпуска','cost':'Смета','case':'Обоснование','supplies':'Материалы','pack':'Упаковка','heart':'Сквиш','saved':'Сравнение'};
 let state=defaults(),pins=[],undo=[],redo=[],slot=0,view=0,palView=0,libraryType=-1,matsMode=0,sortMode=0,heartCompare=false,refIndex=0,focusMode='',stockFilter=false,activeFilter='all',isLocal=true;
 let page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';
 function safeColor(x,fall){return typeof x==='string'&&/^#[\da-f]{6}$/i.test(x)?x.toUpperCase():fall}
@@ -96,7 +96,7 @@ function navigate(p,reset=true){
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 window.addEventListener('popstate',()=>{page=pages[location.hash.slice(1)]?location.hash.slice(1):'palette';draw();window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0))});
 function header(){
- $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).filter(p=>p!=="saved").map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!undo.length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!redo.length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
+ $('head').innerHTML=`<div class="wrap header"><button class="brand" ${act('nav','palette')} aria-label="Колледж МЕДСИ, палитры">${svg(logo('brand',116,60,17,true),'0 0 120 34','Колледж МЕДСИ')}<small>Мастерская<br>Зима 2027</small></button><nav aria-label="Разделы">${Object.keys(pages).filter(p=>p!=="saved").map(p=>tab('nav',pages[p],p,page===p,'navLink')).join('')}</nav><div class="tools">${ib('undo','Отменить, Ctrl+Z','','undo',!(page==='plan'?batchUndo:undo).length)}${ib('redo','Повторить, Ctrl+Shift+Z','','redo',!(page==='plan'?batchRedo:redo).length)}${ib('project','Мои проекты · сохранить или загрузить','','entry')}${btn('nav',String(pins.length),'saved','iconbtn'+(page==='saved'?' on':''),'save','title="Сравнить избранное" aria-label="Сравнить избранное"')}</div></div>`;
  let active=document.querySelector('nav button.on');if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.clientWidth/2)
 }
 function dialog(title,contents,narrow=false){
@@ -454,10 +454,10 @@ function draw(keep=false){
  const folds=new Map([...document.querySelectorAll('#app details[data-fold]')].map(t=>[t.dataset.fold,t.open]));
  const scrolls=[...document.querySelectorAll('#app .tableBox')].map(t=>t.scrollLeft);
  if(!keep)header();else{
-  document.querySelector('button[data-do=undo]').disabled=!undo.length;
-  document.querySelector('button[data-do=redo]').disabled=!redo.length;
+  document.querySelector('button[data-do=undo]').disabled=!(page==='plan'?batchUndo:undo).length;
+  document.querySelector('button[data-do=redo]').disabled=!(page==='plan'?batchRedo:redo).length;
  }
- let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),cost:()=>financePage(false),case:()=>financePage(true),supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
+ let html=({palette:()=>stylePage(false),studio:()=>stylePage(true),plan:batchPage,cost:()=>financePage(false),case:()=>financePage(true),supplies:materialsPage,pack:packagePage,heart:squishPage,saved:favoritePage})[page]();
  if(keep){
   let target=document.createElement('main');target.id='app';target.innerHTML=html;patchFields($('app'),target)
  }else $('app').innerHTML=html;
@@ -489,6 +489,7 @@ function handle(action,param,el){
  case 'nav':close();navigate(param);break;
  case 'scroll':$(param)?.scrollIntoView({behavior:'smooth'});break;
  case 'undo':case 'redo':{
+  if(page==='plan'){batchHistory(action);break}
   let a=action==='undo'?undo:redo,b=action==='undo'?redo:undo;
   if(a.length){b.push(state);state=a.pop();persist();draw()}break
  }
@@ -498,7 +499,7 @@ function handle(action,param,el){
  case 'project':
   dialog('Мои проекты',`<div class="stack"><p>Сайт доступен по публичному адресу. Текущая сборка, изменённые цены и закреплённые варианты сохраняются только в этом браузере. Для переноса на другой компьютер скачайте проект, затем загрузите его здесь.</p><div class="buttons">${btn('json','Скачать JSON','','btn primary','download')}${btn('import','Открыть JSON','','btn','entry')}</div><div class="divider"></div>${nav('saved','Сравнить сохранённые · '+pins.length,'btn','compare')} ${btn('models','Модели набора','','btn','download')}<p class="tiny">Файл проекта содержит цены, параметры сметы и библиотеку ваших вариантов. Для согласования эскиза используйте SVG.</p>${ext('OFL.txt','Лицензия Inter')}</div>`,true);break;
  case 'import':$('import').click();break;
- case 'json':saveFile('MEDSI_project.json',JSON.stringify({version:3,state,pins},null,2),'application/json');close();break;
+ case 'json':saveFile('MEDSI_project.json',JSON.stringify({version:3,state,pins,batch:batchRead(),section:page},null,2),'application/json');close();break;
  case 'collection':gallery();break;
  case 'series':case 'benchmark':close();modelThickness=0;relief=-1;slot=0;view=0;set(()=>{state.d=makeSet(i);if(action==='series')for(let key of ['pack','sleeve','colorBox'])state.d[key]=d[key]});window.scrollTo(0,0);break;
  case 'pin':{
@@ -657,7 +658,7 @@ $('import').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;
  try{if(f.size>3e6)throw Error();let o=JSON.parse(await f.text());let p=cleanProject(o.state);let list=(o.pins||[]).slice(0,24).map(v=>({name:String(v.name).slice(0,60),heart:!!v.heart,value:cleanProject(v.value)}));remember();state=p;
  pins=[...list,...pins.filter(v=>!list.some(q=>JSON.stringify(q)===JSON.stringify(v)))].slice(0,24);
- close();slot=0;persist();navigate('studio');toast('Проект открыт')
+ if(o.batch){batchUndo.push(batchRead());batchRedo.length=0;batchStore(o.batch)}close();slot=0;persist();navigate(o.batch&&o.section==='plan'?'plan':'studio');toast('Проект открыт')
  }catch(error){close();toast('Не удалось открыть проект. Выберите JSON из мастерской.')}e.target.value=''
 };
 draw();persist();
