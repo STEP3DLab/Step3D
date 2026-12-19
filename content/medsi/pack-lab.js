@@ -182,8 +182,8 @@ function pxGallery(t){
 }
 function pxCompare(t){
  const a=t.a;
- return sub('Коробки без принтов','<div class="pills">'+pxBtn('lot','План на 50',1,'pill',t.q===50&&a.single===4)+pxBtn('lot','Три серии',0,'pill',a.single===0&&a.mode==='safe')+nav('plan','К плану','link','arrow')+'</div>')+
- '<p class="small">Цены за целые пачки. TABOX и варианты с Ozon проверены 19 декабря, остальные цены ориентировочные. План на 50 — 22 комплекта из PLA и 28 из фанеры при исходной загрузке. «Три серии» пересчитывает доступный тираж. Выбор меняет закупку и цену в плане выпуска.</p>'+
+ return sub('Коробки без принтов','<div class="pills">'+pxBtn('lot','План на 50',1,'pill',t.q===50&&a.single===4)+pxBtn('eighty','План на 80',80,'pill',t.q===80&&a.parcel===6)+pxBtn('lot','Три серии',0,'pill',a.single===0&&a.mode==='safe'&&t.q!==80)+nav('plan','К плану','link','arrow')+'</div>')+
+ '<p class="small">Цены за целые пачки. TABOX и варианты с Ozon проверены 19 декабря, остальные цены ориентировочные. План на 50 — 22 комплекта из PLA и 28 из фанеры при исходной загрузке. «План на 80» открывает исходные три серии в TABOX с пробой 20 декабря и окном LCD 5 часов в день. «Три серии» пересчитывает тираж при текущей загрузке. Выбор меняет закупку и цену в плане выпуска.</p>'+
  '<div class="pxOptions">'+pxBoxes.map((b,k)=>{
   const v=k===a.parcel?t:batchCalc(pxSwitch(a,k)),p=pxCosts(v),picked=k===a.parcel;
   const pic=svg(rect(2,2,48,27,b.kraft?'#D3AA79':'#F9F9F9',1)+rect(2,29,48,5,b.kraft?'#AC8158':'#C9CAD7')+(b.kind==='blind'?logo('brand',28,26,15.5,true):rect(b.kind==='clear'?3:6,b.kind==='clear'?3:6,b.kind==='clear'?46:40,b.kind==='clear'?25:19,'#9DADD3',.6)+[12.5,26,39.5].map(x=>circ(5.5,'#fff',x,15.5)).join('')+path('M4 28L13 3H23L14 28Z','#ffffff41')),'0 0 52 36',b.name);
@@ -237,34 +237,39 @@ function pxShopping(t){
  '<p>Ориентиры на 17–19 декабря 2026 г. Измените цены за упаковку в таблице. Дополнительный запас и склад меняются в плане. В стоимости закупки ниже нет труда, он уже включён в стоимость работы по сериям.</p>'+
  (q?bpTable(['Что купить','Нужно¹','Пачка','Цена пачки, ₽','Пачек','Купить','Всего'],rows.map(r=>bpRow([r.source?ext(r.source,r.name):r.name,num(r.need,2)+' '+r.unit,num(r.pack)+' '+r.unit,bpStock(r,'prices'),r.packs,num(r.packs*r.pack)+' '+r.unit,rub(r.buy)])).join('')):'')+
  '<div class="between"><b>На закупку, включая печать</b><h3>'+rub(t.packBuy)+'</h3></div><p class="tiny">¹ Перед вычетом склада и дополнительным запасом. На коробки 3 % и один образец, вкладыши по сериям с пробой, на атлас 6 %, плёнку 10 %.'+(a.parcel===6?' На скотч дополнительно 6 %.':'')+' По два вкладыша и две открытки на А4. Цветная печать по 24 ₽ за А4 — оценка. Бумага для вкладыша рассчитана на струйный принтер. Транспортные прокладки и скотч — бюджет. Уголки, плёнку и бумагу проверить на одном образце.</p></div>'+
- '<div class="card pad space stack"><h3>Доставка к 24 декабря</h3><p>20–21 декабря забрать коробки после подтверждения наличия. При выдаче проверить дно и окно. На пробе с настоящими подвесками проверить устойчивость всех трёх наборов и время сборки. После пробы нарезать вкладыши, 22–23-го уложить полностью отверждённые детали. Оставить 24-е для контроля и передачи.</p><p>Внешний короб 500 × 300 × 200 мм. Примерка на 16 комплектов — по два в длину и ширину, четыре яруса. Разделить ярусы жёстким картоном с опорой на борта. Если крышки прогибаются, уменьшить число ярусов и изменить вместимость в расчёте. Заполнить пустоты по периметру. При вместимости '+a.inCarton+' шт. понадобится '+batchCeil(q/a.inCarton)+' внешних коробов. '+(a.outer?'Учтена покупка пачками по 5 шт.':'Используется своя тара.')+' Подписать серию и количество на торце. Не ставить груз на окна.</p></div>'
+ '<div class="card pad space stack"><h3>Доставка к 24 декабря</h3><p>20–21 декабря забрать коробки после подтверждения наличия. При выдаче проверить дно и окно. На пробе с настоящими подвесками проверить устойчивость всех трёх наборов и время сборки. После пробы нарезать вкладыши, 22–23-го упаковать первые партии. На 24-е оставить последние '+(t.days.length?batchSum(t.days.at(-1).arrive):0)+' наборов, контроль и передачу.</p><p>Внешний короб 500 × 300 × 200 мм. Примерка на 16 комплектов — по два в длину и ширину, четыре яруса. Разделить ярусы жёстким картоном с опорой на борта. Если крышки прогибаются, уменьшить число ярусов и изменить вместимость в расчёте. Заполнить пустоты по периметру. При вместимости '+a.inCarton+' шт. понадобится '+batchCeil(q/a.inCarton)+' внешних коробов. '+(a.outer?'Учтена покупка пачками по 5 шт.':'Используется своя тара.')+' Подписать серию и количество на торце. Не ставить груз на окна.</p></div>'
 }
-async function pxPrintDownload(button){
+async function pxPrintDownload(button,eighty=false){
+ const key=eighty?'medsiTabox80':'medsiTaboxPDF';
+ const file=eighty?'MEDSI_TABOX_80.pdf':'MEDSI_TABOX_1to1.pdf';
  const label=button.textContent;
  try{
   button.disabled=true;button.textContent='Готовим PDF…';
-  if(!window.medsiTaboxPDF)await new Promise((ok,bad)=>{
+  if(!window[key])await new Promise((ok,bad)=>{
    const script=document.createElement('script');
-   script.src='tabox-print.js?v=1912p1';script.onload=ok;script.onerror=bad;document.head.append(script)
+   script.src=eighty?'tabox-80.js?v=1':'tabox-print.js?v=1912p1';script.onload=ok;script.onerror=bad;document.head.append(script)
   });
-  const str=atob(window.medsiTaboxPDF);
-  if(!str.startsWith('%PDF-')||str.length!==1513325)throw new Error('incomplete');
+  const str=atob(window[key]);
+  if(!str.startsWith('%PDF-')||str.length!==(eighty?1515534:1513325))throw new Error('incomplete');
   const bytes=new Uint8Array(str.length);
   for(let i=0;i<bytes.length;i++)bytes[i]=str.charCodeAt(i);
-  saveFile('MEDSI_TABOX_1to1.pdf',bytes,'application/pdf')
+  saveFile(file,bytes,'application/pdf')
  }catch(e){
-  button.outerHTML=ext('https://github.com/STEP3DLab/Step3D/blob/main/content/medsi/MEDSI_TABOX_1to1.pdf','Открыть файл на GitHub');
+  button.outerHTML=ext('https://github.com/STEP3DLab/Step3D/blob/main/content/medsi/'+file,'Открыть файл на GitHub');
   toast('PDF доступен по ссылке на GitHub')
  }finally{button.disabled=false;button.textContent=label}
 }
 function pxAvailability(t){
  const a=t.a,active=a.parcel===6,base=location.protocol==='file:'?'https://step3dlab.github.io/Step3D/content/medsi/':'';
- const proof=location.protocol==='file:'?ext('MEDSI_TABOX_1to1.pdf','Примерка и печать · PDF'):pxBtn('proof','Примерка и печать · PDF','','btn',null,'download');
+ const eighty=active&&t.q===80&&t.units.join(',')==='24,24,32';
+ const label=eighty?'Печать на 80 · PDF':'Примерка и печать · PDF';
+ const proof=location.protocol==='file:'?ext(eighty?'MEDSI_TABOX_80.pdf':'MEDSI_TABOX_1to1.pdf',label):pxBtn('proof',label,eighty?'80':'','btn',null,'download');
+ const plan80=eighty?'<p class="small"><b>'+t.units.map((q,i)=>bpLabel(a,i)+' · '+q).join(' &nbsp; / &nbsp; ')+'</b><br>На фотополимер выделено '+num(a.lcdHours,1)+' ч в день на весь парк при скорости '+num(a.lcd,1)+' игрушек/ч. На коробки с запасом нужно '+t.boxCount+' шт. Вкладыши по сериям — '+t.inserts.join(' / ')+' листов А4, этикетки — '+t.tags+'. В PDF на стр. 6 указана базовая смета для исходных трёх серий. Текущие цены и тираж — в таблице закупки.</p>':'';
  const required=pxCosts(t).quantity;
  const pilot='<div class="pills" style="margin:12px 0 8px"><b style="font-size:13px">Готовность пробных игрушек</b>'+[20,21,22].map(d=>pxBtn('pilot',d===20?'До 20-го вкл.':d+' декабря',d,'pill',a.single===0&&a.mode==='safe'&&(d===20?a.sample<=20:a.sample===d))).join('')+'</div><p class="tiny">Прогноз к 24 декабря зависит от даты пробы и загрузки мастерской. Дата самовывоза выбирается отдельно.</p>';
  return '<section class="card pad pxRush" style="border-color:#b3bde1;margin-bottom:16px"><div class="between"><div><div class="kicker">Проверка 19 декабря · Москва</div><h3 style="margin:.4em 0">TABOX · 25 штук за 550&nbsp;₽</h3></div><div class="buttons">'+
  (active?'':pxBtn('choose','Выбрать TABOX',6,'btn primary'))+proof+'</div></div>'+
- (active?pilot+'<p><b>Выпуск '+t.q+' шт. &nbsp; / &nbsp; Коробки '+required+' шт.</b> &nbsp; Корзина приняла 100 шт. за 2 200&nbsp;₽. Резерва нет.</p><p><b>Самовывоз 20–21 декабря</b> только после подтверждения количества и времени. «Фуд Сити», 2 этаж, 2-18-033, ежедневно с 9 до 18. '+ext('https://vipupack.ru/delivery','Как забрать')+' · <a href="tel:+79890471903">+7 989 047-19-03</a></p><p class="small">Для вкладыша '+pxSize(a)+' мм нужно ровное дно от '+(pxWidth(a)+2)+' × '+(pxHeight(a)+2)+' мм. Прозрачная часть по центру от 167 × 74 мм. Шаг 55 мм, без перегородок. Примерка на листе 1. PDF для карты 186 × 110 мм и исходных серий. Для своих настроек выберите «Шаблоны и 3D».</p>':
+ (active?pilot+plan80+'<p><b>Выпуск '+t.q+' шт. &nbsp; / &nbsp; Коробки '+required+' шт.</b> &nbsp; Корзина приняла 100 шт. за 2 200&nbsp;₽. Резерва нет.</p><p><b>Самовывоз 20–21 декабря</b> только после подтверждения количества и времени. «Фуд Сити», 2 этаж, 2-18-033, ежедневно с 9 до 18. '+ext('https://vipupack.ru/delivery','Как забрать')+' · <a href="tel:+79890471903">+7 989 047-19-03</a></p><p class="small">Для вкладыша '+pxSize(a)+' мм нужно ровное дно от '+(pxWidth(a)+2)+' × '+(pxHeight(a)+2)+' мм. Прозрачная часть по центру от 167 × 74 мм. Шаг 55 мм, без перегородок. Примерка на листе 1. PDF для карты 186 × 110 мм и исходных серий. Для своих настроек выберите «Шаблоны и 3D».</p>':
  '<p class="small">У WB для коробок с двойным бортом указано 24 декабря. Для Ozon срок не подтверждён. Для самовывоза в Москве есть вариант с компактным вкладышем. Размер окна надо проверить на месте.</p>')+
  '<details style="margin-top:10px"><summary>Сроки расходников и запасные варианты</summary><div class="stack" style="padding-top:12px"><p>При выборе TABOX в смете ниже открываются ссылки на замены. На WB ориентир для белой ленты, прозрачной плёнки, скотча и бумаги — 21 декабря. Для фотоуголков и самоклейки — 22-е, для внешних коробов — 23-е. Проверьте сроки и количество в своём пункте выдачи. Бумага 260 г/м² только для совместимого струйного принтера.</p><p>Если уголки задерживаются, приклейте снизу к бумаге четыре полоски двустороннего скотча и уберите открытку под вкладыш. Не заклеивайте хвосты креплений. При задержке плёнки три чистых прозрачных листа А4 дают до 294 полосок 6 × 100 мм. Проверьте края на царапины. Логотип есть на медальоне и открытке. Для перевозки подойдут и имеющиеся короба после примерки.</p><p>Если 100 штук нет, '+ext('https://p-tov.ru/product/kontejner-bumazhnyj-na-vynos-1000ml-200h120h40mm-eco-tabox-pro-s-oknom-czvet-belyj-osq-h1-225/','Протовар, Нахабино')+' предлагает короб на 225 шт. за 4 551,75 ₽. Если окно узкое, '+ext('https://upakovkaserp.ru/upakovka-dlya-konditerskikh-izdeliy/korobka-pod-shokolad/korobka-20-12-4sm-pryanik/','Упаковка Серпухов')+' предлагает пластиковую крышку и внутренний размер 200 × 120 × 40 мм, 80 штук по 66 ₽. Перед выездом уточните остаток, прозрачность и дату.</p></div></details></section>'
 }
@@ -292,7 +297,8 @@ document.addEventListener('click',ev=>{
  case 'ribs':batchChange({...a,ribs:!!+v,pxH:0});break;
  case 'restore':batchChange({...a,pxW:0,pxH:0});break;
  case 'choose':if(+v!==a.parcel)batchChange(pxSwitch(a,+v));pxMode='show';draw();document.querySelector('.pxHero')?.scrollIntoView({block:'start'});break;
- case 'proof':pxPrintDownload(button);break;
+ case 'proof':pxPrintDownload(button,v==='80');break;
+ case 'eighty':batchChange(taboxEighty());pxMode='show';draw();document.querySelector('.pxRush')?.scrollIntoView({block:'center'});break;
  case 'pilot':batchChange({...a,sample:+v,single:0,mode:'safe'});break;
  case 'lot':batchChange({...a,...bpPlans[+v][2]});break;
  case 'hand':saveFile('MEDSI_'+bpFile(i,a)+'_A4_'+pxName(a)+'.svg',pxSheet(i,a),'image/svg+xml');break;

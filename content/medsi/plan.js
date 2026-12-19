@@ -1,11 +1,18 @@
 'use strict';
 const batchKey='medsi.plan.24.v2',batchUndo=[],batchRedo=[];
 let batchState,batchResult,batchLocal=true;
+function taboxEighty(){
+ return {...copy(batchDefaults),parcel:6,sample:20,lcdHours:5,mode:'safe',request:80}
+}
 function batchRead(){
  if(!batchState){
   try{batchState=batchClean(JSON.parse(localStorage.getItem(batchKey)||'{}'))}
   catch(e){batchState=copy(batchDefaults);batchLocal=false}
   if(new URLSearchParams(location.search).get('box')==='tabox')batchState=pxSwitch(batchState,6);
+  if(new URLSearchParams(location.search).get('run')==='tabox80'){
+   batchUndo.push(batchState);
+   batchState=taboxEighty()
+  }
   if(new URLSearchParams(location.search).get('design')==='trio'){
    const a=batchState;
    if(a.style0||a.style1||a.style2||!a.fill||a.finish){
@@ -18,9 +25,10 @@ function batchRead(){
 }
 function batchStore(next){
  const pageURL=new URL(location.href);
- if(pageURL.searchParams.get('design')==='trio'||pageURL.searchParams.get('box')==='tabox'){
+ if(pageURL.searchParams.get('run')==='tabox80'||pageURL.searchParams.get('design')==='trio'||pageURL.searchParams.get('box')==='tabox'){
   if(pageURL.searchParams.get('box')==='tabox')pageURL.searchParams.delete('box');
   pageURL.searchParams.delete('design');
+  if(pageURL.searchParams.get('run')==='tabox80')pageURL.searchParams.delete('run');
   if(location.protocol.startsWith('http'))history.replaceState(history.state,'',pageURL.href)
  }
  batchState=batchClean(next);
