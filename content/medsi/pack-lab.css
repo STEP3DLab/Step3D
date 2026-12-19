@@ -37,6 +37,10 @@
 @media(max-width:800px){.pxHero,.pxAssembly{grid-template-columns:1fr}.pxPreview{gap:5px}.pxArt{min-height:0}.pxArt svg{max-height:270px}.pxBottom{margin-top:5px}.pxLab .subhead{flex-wrap:wrap}.pxOptions article{padding:12px}.pxSettings .field{width:45%}}
 @media(max-width:655px){.pxOptions{grid-template-columns:1fr}.pxLab .pill{padding:7px 10px;font-size:12px}.pxLab .pills{gap:5px}.pxOptions b{font-size:16px}.pxLab .tableBox{overflow:auto}.pxSteps li{padding-left:30px}.pxLab .pxPreview{padding:12px}.pxCardArt{padding:10px}.pxLab .card.pad{padding:16px}}
 @media print{.pxLab{print-color-adjust:exact}.pxLab .pxOptions,.pxLab .pxHero,.pxLab .pxAssembly{break-inside:avoid}.pxLab .pxSettings{display:none}.pxLab .pxOptions{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:680px){
+.pxLab .pxRush>.between{display:grid;grid-template-columns:1fr;gap:6px}
+.pxRush .pills b{width:100%}.pxRush .pills{gap:5px}.pxLab .pxRush .pill{font-size:11.5px}
+.pxLab .pxRush p{font-size:13px;line-height:1.55}}
 .pxLab{font-family:MedsiRuble,"Helvetica Neue",Arial,sans-serif}
 .pxLab .tableBox{max-width:100%;overflow-x:auto}.pxLab .stack,.pxLab .grid2>div{min-width:0}
 .pxLab .pxSteps li p{line-height:1.42}.pxLab .pxChoice{justify-content:space-between}

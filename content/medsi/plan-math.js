@@ -10,7 +10,7 @@ const batchDefaults={
  fee:6,margin:20,delivery:3000,extra:0,priceRef:1000,mode:'safe',request:50,stock:false,more:0,prices:{},stocks:{}
 };
 const batchBounds={
- parcel:[0,5],pxW:[0,205],pxH:[0,115],mountMin:[0,20,.5],inCarton:[1,50],single:[0,6],style0:[0,2],style1:[0,2],style2:[0,2],quoteQty:[0,240],sample:[17,23],fdm:[0,5],lcd:[0,36,0.5],lcdHours:[0,12,.5],fdHours:[0,12,.5],kHours:[0,12,.5],
+ parcel:[0,6],pxW:[0,205],pxH:[0,115],mountMin:[0,20,.5],inCarton:[1,50],single:[0,6],style0:[0,2],style1:[0,2],style2:[0,2],quoteQty:[0,240],sample:[17,23],fdm:[0,5],lcd:[0,36,0.5],lcdHours:[0,12,.5],fdHours:[0,12,.5],kHours:[0,12,.5],
  staff:[1,10],team:[0,50],hours:[3,12,.5],helpHours:[1,10,.5],use:[40,100],loss:[0,40],slack:[0,30],fdTime:[45,600],kTime:[45,600],
  woodWhen:[18,24],sheets:[0,12],slots:[1,20],plyPack:[0,1],cutRate:[0,1000,.5],etchRate:[0,500,.1],cutMin:[0,100000],complex:[0,200],
  iceHand:[3,60],fdHand:[3,60],plyHand:[3,60],master:[0,10000],helper:[0,5000],uvTime:[2,60],finish:[0,2],
@@ -26,6 +26,7 @@ function batchClean(x){
  if(['safe','limit','order'].includes(x.mode))a.mode=x.mode;
  for(const k of ['prices','stocks'])for(const [id,v]of Object.entries(x[k]||{}))if(/^[a-zA-Z0-9]+$/.test(id)&&Number.isFinite(v))a[k][id]=clamp(v,0,1e7);
  if(!x.openSeal&&a.style2===0&&a.prices.sub!==undefined)delete a.prices.sub;
+ if(a.parcel===6)a.ribs=false;
  if(a.pxW&&a.pxW<180)a.pxW=180;
  if(a.pxH&&a.pxH<84)a.pxH=84;
  a.pxW=Math.min(a.pxW,pxBox(a).size[0]-2,196);
@@ -138,7 +139,7 @@ function batchLayout(a,cap){
  return {days,units,q,target,made,done,unfilled:Math.max(0,target-q),jobs:days.flatMap(d=>d.jobs)}
 }
 
-const bpPackIds=[...Object.keys(pxGoods),...pxBoxes.map((b,k)=>"pxBox"+k)];
+const bpPackIds=[...Object.keys(pxGoods),...Object.keys(pxLocal).map(k=>'pxEarly'+k),...pxBoxes.map((b,k)=>"pxBox"+k)];
 function batchCalc(a){
  const cap=batchCapacity(a),p=batchLayout(a,cap),{q,made,days,jobs,units}=p;
  const rows=[],mixes=units.map(n=>q?n/q:0),active=units.map(n=>n>0),design=[0,1,2].map(i=>bpParts(i,a)),vols=design.map(line=>batchSum(line,t=>t.ml));

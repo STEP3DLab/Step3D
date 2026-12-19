@@ -23,7 +23,7 @@ function batchView(i,a,large=false,tray=null){
   const rx=x+p.eye[0],ry=y+p.eye[1];
   if(tray){
     const y0=tray[j].top;
-    return move('<g filter="url(#'+id+'T)">'+s+'</g>',x,y)+rect(rx-2.5,y0-.35,5,.7,'#111E3A',.3)+path('M'+(rx-1.6)+' '+y0+'h3.2L'+(rx+1.05)+' '+ry+'q-1.05 1.4 -2.1 0Z','#1e315e')+stroke('M'+(rx-.45)+' '+y0+' L'+(rx-.22)+' '+ry,'#7489BF',.3);
+    return move('<g filter="url(#'+id+'T)">'+s+'</g>',x,y)+rect(rx-2.5,y0-.35,5,.7,'#111E3A',.3)+path('M'+(rx-1.6)+' '+y0+'h3.2L'+(rx+1.05)+' '+ry+'q-1.05 1.4 -2.1 0Z',a.parcel===6?'#FFFDF9':'#1e315e')+stroke('M'+(rx-.45)+' '+y0+' L'+(rx-.22)+' '+ry,'#7489BF',.3);
   }
   return move('<g filter="url(#'+id+'T)">'+s+'</g>',x,y)+rect(rx-3.5,11,7,.86,'#19244B',.4)+path('M'+(rx-1.7)+' 11.35h3.4L'+(rx+1.04)+' '+ry+'q-1.04 1.4 -2.08 0Z','#263866')+stroke('M'+(rx-.55)+' 11.5L'+(rx-.2)+' '+ry,'#8FA7CC',.24)
  }).join('');

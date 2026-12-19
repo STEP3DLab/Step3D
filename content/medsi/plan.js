@@ -5,6 +5,7 @@ function batchRead(){
  if(!batchState){
   try{batchState=batchClean(JSON.parse(localStorage.getItem(batchKey)||'{}'))}
   catch(e){batchState=copy(batchDefaults);batchLocal=false}
+  if(new URLSearchParams(location.search).get('box')==='tabox')batchState=pxSwitch(batchState,6);
   if(new URLSearchParams(location.search).get('design')==='trio'){
    const a=batchState;
    if(a.style0||a.style1||a.style2||!a.fill||a.finish){
@@ -17,7 +18,8 @@ function batchRead(){
 }
 function batchStore(next){
  const pageURL=new URL(location.href);
- if(pageURL.searchParams.get('design')==='trio'){
+ if(pageURL.searchParams.get('design')==='trio'||pageURL.searchParams.get('box')==='tabox'){
+  if(pageURL.searchParams.get('box')==='tabox')pageURL.searchParams.delete('box');
   pageURL.searchParams.delete('design');
   if(location.protocol.startsWith('http'))history.replaceState(history.state,'',pageURL.href)
  }
@@ -235,7 +237,7 @@ function batchSupply(t){
  ${pxPlanCaption(t)}
  </div><div><h4>Резка и гравировка · ${t.woodSheets} лист. в работу</h4><p>${t.attempt[2]?`На один набор приходится ${num(l.m,2)} м реза и ${num(l.cm,1)} см² полей гравировки. По ${ext('https://woodlaserpro.ru/','открытым тарифам')} с заданной надбавкой получаем ${rub(l.cut)} за рез и ${rub(l.etch)} за гравировку. Тираж для подрядчика с пробой — ${t.attempt[2]} троек. Минимум заказа ${rub(a.cutMin)}. ${a.prices.sub!==undefined?'Своя цена '+rub(a.prices.sub)+' применяется только для '+a.quoteQty+' троек этого дизайна. При другом объёме действуют тарифы.':'В строке заказа можно ввести общую цену подрядчика за резку и гравировку для этого объёма без фанеры.'}`:'Деревянная серия сейчас вне заказа.'}</p>
  <p>Площадь посчитана по прямоугольникам вокруг рисунка каждой игрушки. Фактическую стоимость определяет подрядчик. Фанера у него по листам — бюджетный ориентир. Если заказываете материал самостоятельно, в загрузке есть пачка из пяти листов.</p></div></div>`:''}
- <p class="small">Редактируйте цену целой фасовки в таблице. Пустое значение восстанавливает исходную оценку. Цены с учётом фасовки, проверка по карточкам 17 декабря. Для УФ-смолы, СИЗ, расходников, печати, логистики и работы заложен бюджет. Кнопки Ozon, WB и ЯМ открывают поиск.</p>
+ <p class="small">Редактируйте цену целой фасовки в таблице. Пустое значение восстанавливает исходную оценку. Цены с учётом фасовки, проверка по карточкам 17–19 декабря. Для УФ-смолы, СИЗ, расходников, печати, логистики и работы заложен бюджет. Кнопки Ozon, WB и ЯМ открывают поиск.</p>
  ${rows.length?details:'<p>При нулевом выпуске закупки нет.</p>'}
  ${a.parcel===4&&box&&boxes>550?'<div class="warn">Запросите подтверждение объёма коробок. При проверке на сайте было 550 штук.</div>':''}
  <p class="small">На весь тираж с пробами в углубления уйдёт около ${num(batchSum(t.uv),2)} мл УФ-смолы до кромки, до потерь. Покупка учитывает ещё 25 % и 4 г на пробу колера. Масса смол по условной плотности 1,12 г/мл, для LCD добавлены 15 % и минимум 600 г на запуск. PLA рассчитан по сплошному объёму с запасом 12 % на основу и 25 % на второй цвет. Остатки по включённому складу уменьшают покупку, их стоимость остаётся в себестоимости.</p>
