@@ -239,9 +239,27 @@ function pxShopping(t){
  '<div class="between"><b>На закупку, включая печать</b><h3>'+rub(t.packBuy)+'</h3></div><p class="tiny">¹ Перед вычетом склада и дополнительным запасом. На коробки 3 % и один образец, вкладыши по сериям с пробой, на атлас 6 %, плёнку 10 %.'+(a.parcel===6?' На скотч дополнительно 6 %.':'')+' По два вкладыша и две открытки на А4. Цветная печать по 24 ₽ за А4 — оценка. Бумага для вкладыша рассчитана на струйный принтер. Транспортные прокладки и скотч — бюджет. Уголки, плёнку и бумагу проверить на одном образце.</p></div>'+
  '<div class="card pad space stack"><h3>Доставка к 24 декабря</h3><p>20–21 декабря забрать коробки после подтверждения наличия. При выдаче проверить дно и окно. На пробе с настоящими подвесками проверить устойчивость всех трёх наборов и время сборки. После пробы нарезать вкладыши, 22–23-го уложить полностью отверждённые детали. Оставить 24-е для контроля и передачи.</p><p>Внешний короб 500 × 300 × 200 мм. Примерка на 16 комплектов — по два в длину и ширину, четыре яруса. Разделить ярусы жёстким картоном с опорой на борта. Если крышки прогибаются, уменьшить число ярусов и изменить вместимость в расчёте. Заполнить пустоты по периметру. При вместимости '+a.inCarton+' шт. понадобится '+batchCeil(q/a.inCarton)+' внешних коробов. '+(a.outer?'Учтена покупка пачками по 5 шт.':'Используется своя тара.')+' Подписать серию и количество на торце. Не ставить груз на окна.</p></div>'
 }
+async function pxPrintDownload(button){
+ const label=button.textContent;
+ try{
+  button.disabled=true;button.textContent='Готовим PDF…';
+  if(!window.medsiTaboxPDF)await new Promise((ok,bad)=>{
+   const script=document.createElement('script');
+   script.src='tabox-print.js?v=1912p1';script.onload=ok;script.onerror=bad;document.head.append(script)
+  });
+  const str=atob(window.medsiTaboxPDF);
+  if(!str.startsWith('%PDF-')||str.length!==1513325)throw new Error('incomplete');
+  const bytes=new Uint8Array(str.length);
+  for(let i=0;i<bytes.length;i++)bytes[i]=str.charCodeAt(i);
+  saveFile('MEDSI_TABOX_1to1.pdf',bytes,'application/pdf')
+ }catch(e){
+  button.outerHTML=ext('https://github.com/STEP3DLab/Step3D/blob/main/content/medsi/MEDSI_TABOX_1to1.pdf','Открыть файл на GitHub');
+  toast('PDF доступен по ссылке на GitHub')
+ }finally{button.disabled=false;button.textContent=label}
+}
 function pxAvailability(t){
  const a=t.a,active=a.parcel===6,base=location.protocol==='file:'?'https://step3dlab.github.io/Step3D/content/medsi/':'';
- const proof=ext(base+'MEDSI_TABOX_1to1.pdf','Примерка и печать · PDF');
+ const proof=location.protocol==='file:'?ext('MEDSI_TABOX_1to1.pdf','Примерка и печать · PDF'):pxBtn('proof','Примерка и печать · PDF','','btn',null,'download');
  const required=pxCosts(t).quantity;
  const pilot='<div class="pills" style="margin:12px 0 8px"><b style="font-size:13px">Готовность пробных игрушек</b>'+[20,21,22].map(d=>pxBtn('pilot',d===20?'До 20-го вкл.':d+' декабря',d,'pill',a.single===0&&a.mode==='safe'&&(d===20?a.sample<=20:a.sample===d))).join('')+'</div><p class="tiny">Прогноз к 24 декабря зависит от даты пробы и загрузки мастерской. Дата самовывоза выбирается отдельно.</p>';
  return '<section class="card pad pxRush" style="border-color:#b3bde1;margin-bottom:16px"><div class="between"><div><div class="kicker">Проверка 19 декабря · Москва</div><h3 style="margin:.4em 0">TABOX · 25 штук за 550&nbsp;₽</h3></div><div class="buttons">'+
@@ -274,6 +292,7 @@ document.addEventListener('click',ev=>{
  case 'ribs':batchChange({...a,ribs:!!+v,pxH:0});break;
  case 'restore':batchChange({...a,pxW:0,pxH:0});break;
  case 'choose':if(+v!==a.parcel)batchChange(pxSwitch(a,+v));pxMode='show';draw();document.querySelector('.pxHero')?.scrollIntoView({block:'start'});break;
+ case 'proof':pxPrintDownload(button);break;
  case 'pilot':batchChange({...a,sample:+v,single:0,mode:'safe'});break;
  case 'lot':batchChange({...a,...bpPlans[+v][2]});break;
  case 'hand':saveFile('MEDSI_'+bpFile(i,a)+'_A4_'+pxName(a)+'.svg',pxSheet(i,a),'image/svg+xml');break;
