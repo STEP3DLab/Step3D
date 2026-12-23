@@ -42,6 +42,7 @@ jobs:
           if [ -f robots.txt ]; then cp robots.txt dist/; fi
           if [ -f sitemap.xml ]; then cp sitemap.xml dist/; fi
           if [ -d content ]; then cp -R content dist/; fi
+          if [ -d desk-27f4 ]; then cp -R desk-27f4 dist/; fi
           touch dist/.nojekyll
 
       - name: Upload Pages artifact
