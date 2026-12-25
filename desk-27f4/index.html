@@ -30,7 +30,95 @@ unynjEA1oyaYXWxUxVSvU+bYbM1bvOxI5KwiwLPuyP2o8Ah+90D/3fbnuEpq+bmiiebTS7NZ9UJ5XJYi
    delete info.content;
    const doc=await new Response(new Blob([await open(data,inner)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
    const local=await derive(enc.encode('desk-27f4-state-v1'));
-   pw.value='';document.open();window._deskKey=local;window._deskTeam=info;document.write(doc);document.close()
+   pw.value='';document.open();window._deskKey=local;window._deskTeam=info;function syncDesk(source){
+ const edits=[
+ ["function schedule(){",extra+"\nfunction schedule(){"],
+ ["count(stockIDs.slice(0,23))+' / 23", "count(stockIDs)+' / '+stockIDs.length+'"],
+ ["n===ids.length?'Готово':'В работе'", "n===ids.length?(printDone()?'Готово':'Проверить печать'):'В работе'"],
+ ["Готово · '+(22+workSlots[dayWork.get(id)][0])+' дек.</label>'+furLinks","Готово</label>'+dateLink(id)+furLinks"],
+ [" МСК</small></div>'}"," МСК</small>'+timerBack(t)+'</div>'}"],
+ ["<small>'+ops(i).length+' этапов</small>","<small data-manual=\"'+i+'\">'+workLabel(i)+'</small>"],
+
+ ["(from==='plan'?titles[i]:workSlots[s][0]+22+' дек.')","(from==='plan'?titles[i]:dueText(id))"],
+ ["'<div class=\"qSteps\">'+list.map", "bridge(i,'book')+'<div class=\"qSteps\">'+list.map"],
+ ["kit(i)+ops(i).map","bridge(i,'parts')+kit(i)+ops(i).map"],
+ ["+normal.map(g=>qRow(g))", "+bridge(j.i,'queue')+normal.map(g=>qRow(g))"],
+ ["${linksFor(j)}${fold('files'", "${bridge(j,'models')}${linksFor(j)}${fold('files'"],
+ ["${shortcuts(i)}${progress(i,true)}","${shortcuts(i)}${bridge(i,'card')}${progress(i,true)}"],
+ ["' · Из печати '+stats.n+' / '+stats.total", "' · Из печати <span data-print-group=\"'+key+'\">'+stats.n+' / '+stats.total+'</span>'"],
+ ["function refresh(){if(page==='parts')redrawOp();return;}","function refresh(){if(page==='parts')redrawOp();if(page==='queue')redrawQ();syncBadges()}"],
+ ["function drawTeam(){","function drawTeam(){syncBadges();"],
+ ["function refreshWork(){","function refreshWork(){syncBadges();"],
+ ["team.enqueue([...changes]);save();redrawQ()", "team.enqueue([...changes]);save();redrawQ();syncBadges()"],
+ ["case 'filework':","case 'jumpPrint':jumpPrint(+x);break;case 'jumpDate':jumpDate(x);break;case 'filework':"],
+ ["if(document.activeElement?.id==='notes'){delayed=true;return}", "if(document.activeElement?.id==='notes'||document.activeElement?.id==='taskTitle'){delayed=true;return}"],
+ ["e.target.id==='notes'&&delayed","(e.target.id==='notes'||e.target.id==='taskTitle')&&delayed"],
+ ];
+ let s=source;
+ for(const [a,b] of edits){
+  
+  if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))return source;
+  s=s.replace(a,()=>b)
+ }
+ return s
+}
+const extra=String.raw`
+function timerBack(t){
+ const i=parts.findIndex((p,k)=>t.title.startsWith(titles[k]+' · '));
+ return i<0?'':'<div class="qTools">'+btn('toWork:'+i,'К обработке','chip')+btn('qHow:'+i,'Инструкция','chip')+'</div>'
+}
+function workLabel(i){const s=opStats(+i);return s.n+' / '+s.total+' этапов'}
+function printDone(){const s=qStats(jobs.flatMap(filesOf));return s.total===s.n}
+function dueIndex(id){
+ const home=taskSource(id);
+ return state.marks[id]?Math.max(home,clampDay(state.completedOn?.[id]??home)):Math.max(home,activeDay())
+}
+function dueText(id){
+ const d=dueIndex(id),home=taskSource(id);
+ return (22+d)+' дек.'+(d>home?' · с '+(22+home)+' дек.':'')
+}
+function dateLink(id){
+ return '<span data-due="'+id+'">'+btn('jumpDate:'+id,dueText(id),'link')+'</span>'
+}
+function jumpDate(id){
+ const t=lookupOp.get(id);if(!t)return;
+ modal.close();day=dueIndex(id);page='plan';filter=0;query='';
+ if(state.marks[id]&&state.marks.hideDone){state.marks.hideDone=false;save()}
+ opened.add('run'+day+'_'+t.s);opened.add('plan'+id);render();
+ const target=root.querySelector('input[data-id="'+id+'"]');
+ target?.focus({preventScroll:true});target?.scrollIntoView({block:'center'})
+}
+function jumpPrint(i){
+ if(!jobFor(i))return;
+ modal.close();page='queue';filter=0;query='';opened.add('q'+i);render();
+ root.querySelector('[data-fold="q'+i+'"]')?.scrollIntoView({block:'center'})
+}
+function bridgeBody(i,from){
+ const j=jobFor(i),s=j&&qStats(filesOf(j)),o=opStats(i),k=nextStage(i);
+ let print=s?'Печать '+s.n+' / '+s.total+(s.running?' · в работе '+s.running:''):'';
+ let work='Обработка '+o.n+' / '+o.total;
+ return (s?(from==='queue'?'<small>'+print+'</small>':btn('jumpPrint:'+i,print,'chip')):'')+
+ (from==='parts'?'<small>'+work+'</small>':btn('toWork:'+i,work,'chip'))+
+ (k<0?'':btn('jumpDate:'+phaseIds(i)[k],'План · '+dueText(phaseIds(i)[k]),'chip'))+
+ (from==='models'&&j?btn('qFiles:'+i,'Файлы STL','chip'):'')+
+ (from==='queue'||from==='book'?btn('model:'+i,'3D','chip'):'')
+}
+function bridge(i,from){
+ if(!parts[i])return '';
+ return '<div class="qTools" data-bridge="'+i+'" data-from="'+from+'">'+bridgeBody(+i,from)+'</div>'
+}
+function syncBadges(){
+ document.querySelectorAll('[data-manual]').forEach(n=>{n.textContent=workLabel(n.dataset.manual)});
+  document.querySelectorAll('[data-bridge]').forEach(n=>{
+  const html=bridgeBody(+n.dataset.bridge,n.dataset.from);
+  if(n.dataset.last!==html){n.innerHTML=html;n.dataset.last=html}
+ });
+ document.querySelectorAll('[data-due]').forEach(n=>{n.querySelector('button').textContent=dueText(n.dataset.due)});
+ document.querySelectorAll('[data-print-group]').forEach(n=>{const s=qStats(groups[n.dataset.printGroup].ids);n.textContent=s.n+' / '+s.total});
+}
+`;
+
+document.write(syncDesk(doc));document.close()
   }catch{out.textContent=['Откройте ссылку в современном браузере по HTTPS.','Проверьте пароль и раскладку клавиатуры.','Обновите страницу и повторите вход.'][phase];btn.disabled=false;btn.textContent='Открыть проект'}
  }
 })()
