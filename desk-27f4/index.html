@@ -53,6 +53,9 @@ unynjEA1oyaYXWxUxVSvU+bYbM1bvOxI5KwiwLPuyP2o8Ah+90D/3fbnuEpq+bmiiebTS7NZ9UJ5XJYi
  ["case 'filework':","case 'jumpPrint':jumpPrint(+x);break;case 'jumpDate':jumpDate(x);break;case 'filework':"],
  ["if(document.activeElement?.id==='notes'){delayed=true;return}", "if(document.activeElement?.id==='notes'||document.activeElement?.id==='taskTitle'){delayed=true;return}"],
  ["e.target.id==='notes'&&delayed","(e.target.id==='notes'||e.target.id==='taskTitle')&&delayed"],
+ ["<div class=\"line calendarTitle\">", "${nodeSummary()}<div class=\"line calendarTitle\">"],
+ ["<div class=\"line dayTools\">", "${shiftSummary(calendar)}<div class=\"line dayTools\">"],
+ ["case 'jumpPrint':", "case 'shiftNext':nextShiftTask();break;case 'jumpPrint':"],
  ];
  let s=source;
  for(const [a,b] of edits){
@@ -63,6 +66,81 @@ unynjEA1oyaYXWxUxVSvU+bYbM1bvOxI5KwiwLPuyP2o8Ah+90D/3fbnuEpq+bmiiebTS7NZ9UJ5XJYi
  return s
 }
 const extra=String.raw`
+function deskReadiness(jobs, filesOf, qStats, opStats, titles) {
+  return titles.map((title, i) => {
+    const job = jobs.find((entry) => entry.i === i);
+    const ids = job ? filesOf(job) : [];
+    const print = ids.length ? qStats(ids) : { n: 0, total: 0, running: 0 };
+    const operations = opStats(i);
+
+    const running = print.running;
+    const missing = Math.max(0, print.total - print.n - running);
+    const workLeft = Math.max(0, operations.total - operations.n);
+    const ready = missing === 0 && running === 0 && workLeft === 0;
+
+    return { i, title, missing, running, workLeft, ready };
+  });
+}
+
+function deskShift(calendar, marks, day) {
+  const seen = new Set();
+  let done = 0;
+  let carried = 0;
+  let firstOpen = null;
+  let firstCarried = null;
+
+  for (const task of calendar[day]) {
+    const { id, home } = task;
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    if (Object.prototype.hasOwnProperty.call(marks, id) && marks[id] === true) {
+      done++;
+      continue;
+    }
+
+    firstOpen ??= task;
+    if (home < day) {
+      carried++;
+      firstCarried ??= task;
+    }
+  }
+
+  return {
+    total: seen.size,
+    done,
+    carried,
+    left: seen.size - done,
+    nextId: (firstCarried ?? firstOpen)?.id ?? null,
+  };
+}
+
+function shiftSummary(calendar){
+ const s=deskShift(calendar,state.marks,day);
+ if(!s.total)return '';
+ return '<div class="qTools" id="shiftSummary"><small>Осталось '+s.left+' из '+s.total+(s.carried?' · перенесено '+s.carried:'')+'</small>'+(s.nextId?btn('shiftNext',s.carried?'К перенесённой задаче':'К следующей задаче','chip'):'')+'</div>'
+}
+function nextShiftTask(){
+ const {calendar}=schedule(),id=deskShift(calendar,state.marks,day).nextId;
+ if(!id)return;
+ const t=calendar[day].find(a=>a.id===id);
+ if(!t.custom){opened.add('run'+day+'_'+t.s);opened.add((t.standard?'job':'plan')+id)}
+ render();
+ const input=Array.from(root.querySelectorAll('input[data-id]')).find(el=>el.dataset.id===id);
+ input?.focus({preventScroll:true});input?.scrollIntoView({block:'center'})
+}
+function nodeSummary(){
+ const all=deskReadiness(jobs,filesOf,qStats,opStats,titles.slice(0,parts.length));
+ const n=all.filter(t=>t.ready).length;
+ return fold('deskNodes','<span>Готовность узлов</span><b>'+n+' / '+all.length+'</b>',all.map(r=>{
+  const bits=[];
+  if(r.missing)bits.push('К печати '+r.missing+' шт.');
+  if(r.running)bits.push('В печати '+r.running+' шт.');
+  if(r.workLeft)bits.push('Этапов обработки '+r.workLeft);
+  return '<div class="line" style="padding:6px 0;gap:8px;flex-wrap:wrap">'+btn('part:'+r.i,esc(r.title),'link')+(r.ready?'<small>✓ Готово</small>':btn((r.missing||r.running?'jumpPrint:':'toWork:')+r.i,bits.join(' · '),'link'))+'</div>'
+ }).join(''),'card shop')
+}
+
 function timerBack(t){
  const i=parts.findIndex((p,k)=>t.title.startsWith(titles[k]+' · '));
  return i<0?'':'<div class="qTools">'+btn('toWork:'+i,'К обработке','chip')+btn('qHow:'+i,'Инструкция','chip')+'</div>'
